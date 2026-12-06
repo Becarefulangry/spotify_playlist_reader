@@ -1,12 +1,35 @@
-## `CHANGELOG.md`
+# Changelog — Spotify Playlist Reader
 
-Формат — по версиям саммари. До v3.15.1 — сводка, дальше — по сессиям.
+Сводка по версиям саммари. Для контекста проекта — `SUMMARY.md`.
+Версия = версия саммари (не git-тег). Каждая — одна сессия работы или их группа.
 
-```markdown
-# Changelog
+**Как читать:** новый → старый (v3.20 → v3.1 → архив). Внутри версии — `Добавлено` / `Исправлено` / `Изменено` / `Проверено` / `Заметки` / `Открыто`.
 
-Все значимые изменения проекта. Формат близок к [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/).
-Версии — это версии **саммари проекта** (не git-теги), привязанные к сессиям работы.
+---
+
+## Эволюция проекта — краткий обзор
+
+- **v3.1 → v3.4 (сессии 3–6)** — стабилизация API-модели. `ALBUMS_MAX_LIMIT=10` (после 3 неудачных итераций 10→50→20→10 на живом), двойная защита пустого кэша, `partial.json` для recoverability, фикс A (`try_create_playlist_quiet` убран — 403).
+- **v3.6 → v3.9 (сессии 5–13)** — рождение `bands_reminder` («забытые альбомы»), открытие `playlist_change_details` без scope, `input_helpers` v1 (кириллица в y/n), fuzzy-Queen (первая неудачная попытка), `_LIVE_HINT` / `_SOUNDTRACK_HINT` / `_DEMO_HINT`, интерактивное меню v1.9.
+- **v3.10 → v3.11 (сессии 14–15)** — кэш `album_lookup.json` в `bands_reminder` (ratio 26×), первый реальный 429 (скользящее окно 3–4 ч), цвета лога (`console_colors.py`), `input_helpers` v1.1 (`у → e`), откат `search(limit=20) → 10`.
+- **v3.12 → v3.13 (сессии 16–18)** — первые два крупных рефакторинга: `bands_*` → 6 модулей, `discover_*` → 6 модулей.
+- **v3.14 → v3.15.1 (сессии 19–21)** — D-patch (fast-fail 429, PRIORITY_LABELS, no_match), фича `include_singles`, `y` не кэшируется, плоский JSON, `--normalize-json`. `AttributeError 'normalize_json'`. Ложный след со stale `.pyc`.
+- **v3.16 → v3.18 (сессии 22–24)** — append в `discover_playlist`, фикс `input_helpers` v1.2 (`_MULTI_CHOICE_PROMPT`), bundle group + solo (v2.5.0 = 1 слот), `_collapse_album_versions`, canonical order + multi-line linked в `dump_bands_json`, рефакторинг `bands_reminder` → `bands_flow.py`.
+- **v3.19 → v3.20 (сессия 25)** — вынос `find_artist` в `artist_search.py` (общий для discover и classical), `refresh_discover_results` + `handle_all_processed` → `discover_flow.py`.
+- **DB schema** — колонка `release_year` в `public.scrobbles`.
+
+---
+
+## [DB schema] — 2026-12-06
+
+### Добавлено
+- Колонка `release_year` в `public.scrobbles`.
+  Схема: `id, artist, album, track, play_date, release_year`.
+  Закрывает задачу «Дообогатить БД годом релиза» (была в банке v3.20 §16).
+  Открывает следующую: **использовать `release_year` в коде** — например,
+  для точного схлопывания версий альбомов в `_collapse_album_versions`
+  (сейчас по `normalize(album)` склеивает `Album` и `Album (Live)`).
+  Оценка: ~1 час.
 
 ---
 
@@ -22,7 +45,7 @@
   Убраны неиспользуемые импорты: `load_discover_results`, `prune_short_tracks`, `typing`.
 
 ### Проверено
-- Импорт из корня: `discover_artist.refresh_discover_results is discover_flow.refresh_discover_results` → True.
+- `discover_artist.refresh_discover_results is discover_flow.refresh_discover_results` → True.
 - Smoke-test через `main.py` → 7.
 
 ---
@@ -31,12 +54,13 @@
 
 ### Добавлено
 - **`scripts/artist_search.py` v1.0** — общий `find_artist(reader)` для
-  `discover_artist` и `classical_discover`. Убрано дублирование ~80 строк.
+  `discover_artist` и `classical_discover`. Убрано реальное дублирование
+  ~80 строк (две функции были идентичны построчно).
 
 ### Изменено
 - **`discover_artist.py` v3.8 → v3.9** — `from artist_search import find_artist`.
-  Inline `find_artist` удалена. Убраны `parse_artist_url`, `search_artist_by_name`,
-  `get_artist`, `Optional` из typing (использовались только в `find_artist`).
+  Inline `find_artist` удалена. Убраны `parse_artist_url`,
+  `search_artist_by_name`, `get_artist`, `Optional` из typing.
 - **`classical_discover.py` v5.0 → v5.1** — то же самое.
 
 ### Проверено
@@ -49,36 +73,48 @@
 ## [v3.18] — 2026-11-30 (сессия 24)
 
 ### Добавлено
-- **`scripts/bands_flow.py` v1.0** — вынесено из `bands_reminder.py`:
-  `_collect_bundle_artists`, `_collapse_album_versions`, `process_artist`,
-  `_apply_names`. По образцу classical v5 (сессия 23).
-- **`_collapse_album_versions`** (v2.5.1) — схлопывание версий одного альбома
-  (remaster / deluxe / anniversary) по `normalize(album)`, `MAX(last_play)` в группе.
-  Фикс бага: у Bowie `Never Let Me Down` (2013) и `Never Let Me Down (2018 remaster)`
-  (2026) — скрипт matched на старую, возвращал `db_last_play = 2013-03-25`,
-  хотя ремастер слушали в 2026.
+- **`scripts/bands_flow.py` v1.0** — `_collect_bundle_artists`,
+  `_collapse_album_versions`, `process_artist`, `_apply_names` вынесены из
+  `bands_reminder.py`. По образцу classical v5 (сессия 23).
+
+### Исправлено
+- **`_collapse_album_versions` (v2.5.1)** — схлопывание версий одного
+  альбома (remaster / deluxe / anniversary) по `normalize(album)`,
+  `MAX(last_play)` в группе.
+  **Баг:** у David Bowie `Never Let Me Down` (2013) и
+  `Never Let Me Down (2018 remaster)` (2026) — `process_artist` matched
+  на старую, возвращал `db_last_play = 2013-03-25`, хотя ремастер слушали
+  в 2026 → один и тот же альбом возвращался из раза в раз.
+  **После фикса:** группа → MAX = 2026-11-25, ушла из «самого забытого».
+  Затронуты: Ziggy Stardust ×4, Low ×3, Aladdin Sane ×3, Let's Dance ×3 и др.
 
 ### Изменено
 - **`bands_reminder.py` v2.5.1 → v2.6.0** — тонкая точка входа: `main()`,
   `save_last_run`, `_entry_label`, `_print_matched`. Импортирует из `bands_flow`.
+  `bands_config.py` v2.4.1, `bands_dialogs.py` v2.4.0, `bands_spotify.py` v2.3.0,
+  `bands_db.py`, `bands_cache.py`, `main.py` — не менялись.
 
 ### Проверено
-- `process_artist is bands_flow.process_artist` → True.
+- `bands_reminder.process_artist is bands_flow.process_artist` → True.
+- `bands_reminder._apply_names is bands_flow._apply_names` → True.
 - Smoke-test `--dry-run --priority 1 --max-artists 1|2` — Bundle, collapse,
   manual singles работают как в v2.5.1.
 
 ### Открыто
-- ⚠️ JSON Arctic Monkeys потерял `include_singles` и `linked` (намеренно? уточнить).
+- ⚠️ JSON Arctic Monkeys потерял `include_singles` и `linked`
+  (намеренно или случайно — уточнить).
 
 ---
 
 ## [v3.17] — 2026-11-28 (сессия 23)
 
 ### Добавлено
-- **Bundle group + solo** (v2.5.0): в JSON у артиста может быть массив `linked`
-  с сольниками. `_expand_with_linked` удалена в v2.5.0 → переделана в
-  **bundle = 1 слот** в `process_artist` (`_collect_bundle_artists`).
-  Один matched на бандл (самый давний неслушанный среди parent + всех linked).
+- **Bundle group + solo (v2.5.0):** в JSON у артиста может быть массив
+  `linked` с сольниками. Первая реализация (v2.4.0) — `_expand_with_linked`
+  разворачивал bundle в N независимых записей → N matched на бандл.
+  **Переделано в v2.5.0:** `_expand_with_linked` удалена, `process_artist`
+  bundle-aware (`_collect_bundle_artists`). Один matched на бандл
+  (самый давний неслушанный среди parent + всех linked).
 - **`dump_bands_json` v2.4.1** — canonical order полей + multi-line `linked`:
   ```json
   { "name": "Interpol", "enabled": true, ..., "id": "...", "linked": [
@@ -91,25 +127,36 @@
 - **`bands_reminder.py` v2.4.0** — bundle group + solo, url→id.
 - **`bands_dialogs.py` v2.4.0** — `_format_artist_preview` показывает `+N: имя`.
 
+### Исправлено
+- **`[2] Заменить` в classical → v5.1** — после clear кэш
+  `get_playlist_tracks` не инвалидировался, `add_tracks_to_playlist` возвращал
+  «все уже в плейлисте» → 0 added. Пользователь видел «✅ ГОТОВО», но плейлист
+  пустел. Разведены `add` (без дедупа) и `append` (с дедупом), вынесен
+  `_clear_playlist`, `_upload_track_uris`, `_ask_playlist_action` (3-way,
+  Enter = `1` — безопасно, не стирает). Тест: Karajan replace → 69 треков.
+
 ### Изменено
 - `--normalize-json` расширен: миграция `url → id` + reformat + flat.
+
+### Открыто
+- Не проверена идемпотентность `--normalize-json` (два прогона → md5).
+- Не проверен `--dry-run --priority 1` целиком после bundle v2.5.0.
+- Submarine (Alex Turner) `skip_reason: null` — в bundle не выигрывает
+  у Come Closer (2011), ждёт старения.
 
 ---
 
 ## [v3.16] — 2026-11-27 (сессия 22)
 
 ### Добавлено
-- **Append в `discover_playlist.py` v3.9** — режим `[1] Дополнить` (с дедупом
+- **Append в `discover_playlist.py` v3.9** — режим `[1] Дополнить` (дедуп
   по URIs), `[2] Заменить` (без дедупа, после clear), `[3] Отмена`.
-  Вынесено `_upload_track_uris` (общая заливка), `append_tracks_to_playlist`
-  (с дедупом), `add_tracks_to_playlist` (без дедупа, для replace).
-  Тест: White Stripes → Jack White в один плейлист.
-- **`utils/input_helpers.py` v1.2** — фикс бага «Не понял «a»»: настоящая причина
-  в широком `_YN_PROMPT`, который матчил `"Выбор (y/n/a/s): "`. Добавлен
+  Вынесено `_upload_track_uris`, `append_tracks_to_playlist`,
+  `add_tracks_to_playlist`. Тест: White Stripes → Jack White в один плейлист.
+- **`utils/input_helpers.py` v1.2** — фикс «Не понял «a»». Настоящая причина —
+  широкий `_YN_PROMPT` матчил `"Выбор (y/n/a/s): "`. Добавлен
   `_MULTI_CHOICE_PROMPT` — если промпт матчит, **не** y/n.
-- **`classical_playlist.py` v5.1** — фикс `[2] Заменить`: после clear кэш
-  `get_playlist_tracks` не инвалидируется, `add` возвращал «все уже в плейлисте».
-  Разведены `add` (без дедупа) и `append` (с дедупом), вынесен `_clear_playlist`.
+- **`classical_playlist.py` v5.1** — фикс `[2] Заменить` (см. v3.17).
 
 ### Изменено
 - **`classical_discover.py` v4 → v5** — разложен на 5 модулей:
@@ -121,10 +168,10 @@
 ## [v3.15.1] — 2026-11-26 (сессия 21)
 
 ### Добавлено
-- **Фича `include_singles`** (v2.3.0): флаг в JSON `"include_singles": true|false`
-  для артиста. При `true` — пропускается только проверка №1
-  `is_low_priority_album` (`album_type='single'`). Ручной review y/n/a/s
-  для синглов 2+ треков.
+- **Фича `include_singles`** (v2.3.0) — флаг в JSON `"include_singles": true|false`.
+  **Вариант B:** отключает **только** проверку №1 `is_low_priority_album`
+  (`album_type='single'`). Проверка №5 (`len(uris)<=1`) остаётся. Ручной
+  review y/n/a/s для синглов 2+ треков.
 - **Плоский JSON** (v2.3.2): `dump_bands_json` — каждый артист одной строкой.
 - **`--normalize-json`** (v2.3.2): пересохраняет JSON в плоском виде, 0 API.
 
@@ -133,8 +180,7 @@
   `build_args_interactive` при добавлении флага в парсер.
 - **`a` в `ask_single_decision`** — подозрение на stale `.pyc`.
   Оказалось — **ложный след**. Настоящая причина в `input_helpers.py`
-  (фикс в v3.16, сессия 22). Удаление `__pycache__` в сессии 21 «помогло»
-  случайно.
+  (фикс в v3.16). Удаление `__pycache__` в сессии 21 «помогло» случайно.
 
 ### Изменено
 - `bands_config.py` v2.3.2, `bands_dialogs.py` v2.3.2, `bands_reminder.py` v2.3.2,
@@ -142,72 +188,515 @@
 
 ---
 
-## До v3.15.1
+## [v3.14] — 2026-11-25 (сессии 16–20 + работа вне чата)
 
-Сессии 1–21, точная хронология не зафиксирована по отдельным версиям. Ключевые вехи:
+⚠️ v2.3.0–v2.3.2 восстановлены **по коду**, не по истории чата (сессии
+19–20 шли в другом чате). Детали решений могут расходиться с фактом.
 
-- **v2.0.1** — первый рабочий bands_reminder + плейлист `Bands you should listen to`.
-- **v2.2.1** — fast-fail 429, `PRIORITY_LABELS`, `[no_match]` в свежем прогоне.
-- **v2.2.0** — рефакторинг bands (модули `bands_config`, `bands_db`, `bands_cache`,
-  `bands_spotify`, `bands_dialogs`, `bands_reminder`).
-- **v3.5 / v3.8** — `discover_artist.py` разложен на 6 модулей
-  (`discover_config`, `discover_storage`, `discover_filters`, `discover_dialogs`,
-  `discover_playlist`, `discover_artist`).
-- **v4 (classical)** — базовый `classical_discover.py` (~900 строк монолит),
-  затем v5 (сессия 22–23) → 5 модулей.
+### Добавлено
+- **D-patch (v2.2.1):**
+  - **Fast-fail 429** (`bands_spotify._call_with_429_retry`):
+    `RETRY_FAST_FAIL_THRESHOLD = 300`. При `Retry-After > 300` — не спит,
+    печатает `🛑 ... fast-fail, не ждём`, пробрасывает исключение.
+  - **`PRIORITY_LABELS`** (`bands_dialogs`) — вынесен на уровень модуля:
+    `{1:'must', 2:'normal', 3:'low', 4:'p4', ..., 7:'p7'}`.
+    ⚠️ Для p4–p7 — просто номера (осмысленные метки — задача на будущее).
+  - **`[no_match]`** в свежем прогоне `process_artist` — симметрия с `[cached]`.
+- **Фича `include_singles` (v2.3.0–v2.3.2)** — детали в v3.15.1:
+  флаг в JSON, `Вариант B` (пропускает только проверку №1
+  `album_type='single'`), ручной review y/n/a/s для 2+ треков,
+  `single_manual='include'` в кэше, auto-invalidation при `include_singles=True`.
+  **Preference в `find_album_on_spotify`:** album → compilation → **single**
+  → non_deluxe → deluxe fallback.
+- **`y` не кэшируется (v2.3.1):** `y` → `skip_cache=True`,
+  `a` → `pending_manual_include=True`. До фикса `y` и `a` кэшировались
+  одинаково, `y` переставал спрашивать.
+- **Плоский JSON (v2.3.2):** `dump_bands_json` — каждый артист одной
+  строкой. `--normalize-json` — пересохранить (0 API).
+
+### Исправлено
+- **`AttributeError 'normalize_json'` (v2.3.2):** `build_args_interactive`
+  возвращает ручной `Namespace` — новый флаг `--normalize-json` не был в нём.
+  Через CLI работало, через интерактив — падало. Фикс: `normalize_json=False`
+  в Namespace + `getattr(args, 'normalize_json', False)` в reminder.
+
+### Заметки
+- **`single_manual`** — не аргумент `cache_store_match`, а **постфактум
+  дописывается** в `process_artist`. API `bands_cache.py` не менялся.
+- `include_singles: true` пользователь сам расставил у 5 артистов
+  (Arctic Monkeys, Interpol, Kings of Leon, Morrissey, Broken Social Scene).
+- Кэш bands: **456 записей** (было 164 в v3.13 — пользователь сам нагнал).
+- JSON: **74 enabled / 80 записей**.
+
+### Открыто
+- **`PRIORITY_LABELS` p4–p7** — механизм есть, осмысленных меток нет.
+- **`Why'd You Only Call Me...`** (Arctic Monkeys) — `no_spotify_match`.
+- St. Vincent (P8, URL в `name`), The White Stripes (P8 дубль) — пользователь сам.
+- The Beatles — `group`/`priority`.
+- Рефакторинг `classical_discover.py` v4 — отложен, цель сессии 19–20.
+
+---
+
+## [v3.13] — 2026-11-22 (сессии 16–18)
+
+### Добавлено
+- **Второй рефакторинг завершён:** `discover_artist.py` v3.5 → **v3.8**,
+  разложен на **6 плоских модулей** (по образцу `bands_*`):
+
+  | Модуль | ~строк | Содержимое |
+  |---|---|---|
+  | `discover_config.py` | 110 | константы, `DISCOGRAPHY_MODES`, pure-утилиты |
+  | `discover_storage.py` | 70 | `study_progress` + `discover_results` JSON |
+  | `discover_filters.py` | 250 | live, deluxe, solo, dedup, prune, партии |
+  | `discover_dialogs.py` | 210 | меню, отчёты, `print_tracks_table` |
+  | `discover_playlist.py` | 197 | Spotify-обёртки |
+  | `discover_artist.py` | 602 | оркестрация (было 1400) |
+
+  **Порядок шагов 4↔5 изменён:** `dialogs` раньше `playlist`. Причина:
+  `create_or_update_playlist` вызывает `print_tracks_table` — иначе цикл.
+  Логика 1:1. Граф импортов плоский, циклов нет.
+
+### Исправлено
+- **`grep limit > 10`** — закрыт. В исходниках нет, только в `__pycache__/*.pyc`.
+
+### Проверено
+- **Смоук-тест Suede, режим 1** — все стадии вызвались, отмена на `apply_batch_direction`. 0 записей в Spotify. API ~2–4.
+
+### Заметки
+- `print_tracks_table` — в `dialogs`, не в `playlist` (визуализация).
+- `handle_all_processed` + `refresh_discover_results` — в `discover_artist.py` (оркестрация).
+- Кэш bands: **164 записи**. JSON: **80/70**. API: **~332–334/500**.
+
+### Открыто
+- Рефакторинг `classical_discover.py` v4 — следующая цель.
+- Флаг `singles` — идея, требует решения по варианту (A/B/C).
+- Мелочи bands: fast-fail 429, p4–p7, no_match — отложены.
 
 ---
 
-## Условные обозначения версий файлов
+## [v3.12] — 2026-11-20 (сессии 16–17)
 
-Версия файла в шапке (`v2.6.0`) — **внутренняя**, не git-тег. Она меняется при
-любом изменении кода модуля и указана в `SUMMARY.md` §2. Git-коммиты —
-отдельная история (`git log`).
-```
+### Добавлено
+- **Первый крупный рефакторинг завершён:** `bands_reminder.py`
+  v2.0.2 → **v2.2.0**, разложен на **6 плоских модулей** (не пакет,
+  нет `__init__.py`):
+
+  | Модуль | ~строк | Содержимое |
+  |---|---|---|
+  | `bands_config.py` | 260 | константы, регексы, утилиты, категоризация |
+  | `bands_db.py` | 30 | `query_db_for_artist` |
+  | `bands_cache.py` | 150 | `album_lookup.json` |
+  | `bands_spotify.py` | 200 | 429 retry, Spotify-обёртки, счётчик API |
+  | `bands_dialogs.py` | 250 | меню, `print_groups/priorities`, `build_args_interactive` |
+  | `bands_reminder.py` | 450 | оркестрация (было 1500) |
+
+  Логика 1:1. Поведение подтверждено 8 прогонами.
+
+- **`bands_config.py` v1.0 → v1.1** — категоризация (`get_artist_group`,
+  `get_artist_priority`, `parse_csv_groups`, `parse_csv_priorities`,
+  `filter_artists`) перенесена из `bands_reminder.py`. Причина: избежать
+  цикла `reminder ↔ dialogs`.
+
+- **`get_session_api_calls()`** — публичный геттер в `bands_spotify.py`.
+  Причина: `from bands_spotify import _session_api_calls` дал бы снимок
+  значения на момент импорта; геттер всегда читает актуальное.
+
+### Проверено
+- `--list-groups` / `--list-priorities` (0 API) — 10 групп, P1–P7 по 10, 70 enabled.
+- `--dry-run --priority 1 --max-artists 3` — **3 API / 90 hit / 0 miss / 48 треков**.
+- Интерактив (TTY) — меню открывается, P1–P7 видны.
+- Стресс-тест `--no-cache` (122 API) — кэш не тронут
+  (`cache=None` → `save_cache(None)` = no-op).
+
+### Заметки
+- **`DB_DSN` / `SQL_ALBUMS_FOR_ARTIST`** — только в `bands_config.py`.
+  `RETRY_*` — тоже. `bands_db.py` их импортирует.
+- **`_now_iso()`** — только в `bands_cache.py` (приватный).
+- **`save_last_run`** — в `bands_reminder.py` (оркестрация, не кэш).
+- **`_format_api_line`** — в `bands_spotify.py`.
+- Кэш bands: **164 записи**. JSON: **80/70**. API: **330/500 (66%)**.
+- **10 пустых заготовок в JSON — не чистить.**
+
+### Открыто
+- Рефакторинг `discover_artist.py` v3.5 — следующая цель.
+- `grep limit > 10` — не проверено (закрыто в v3.13).
+- The Beatles — `group`/`priority`.
+
+---
+
+## [v3.11] — 2026-11-18 (сессии 14–15)
+
+### Добавлено
+- **`utils/console_colors.py` v1.0** — ANSI-обёртки для цветов лога:
+  `c_artist`, `c_matched`, `c_skip`, `c_cached`, `c_cached_matched`, `c_api`,
+  `c_warn`, `c_error`, `c_bold`, `c_dim`. Автономный, автоотключение по
+  `NO_COLOR` / не-TTY. Пока используется только в `bands_reminder.py`.
+- **`utils/input_helpers.py` v1.1** — новый режим «меню»: одиночный
+  кириллический символ → QWERTY. Главный кейс: **`у` → `e`** (выход в
+  `main.py`). Цифры/латиница/многосимвольный ввод — как есть. y/n-промпты
+  без изменений.
+- **Цветной лог** в `bands_reminder.py` v2.0.2 — `--no-color`, `NO_COLOR=1`,
+  не-TTY. Флаг вычищается из `sys.argv` перед interactive-детектом, чтобы
+  `python3 main.py → 9` без флагов не уходил в LIVE.
+
+### Исправлено
+- **`search(limit=20)` → `limit=10`** (v2.0.2, откат). Причина: Spotify
+  Search API принимает `limit` только 0–10 (`limit=20 → 400 Invalid limit`).
+  Interpol остаётся на deluxe (28 треков, Tenth Anniversary Edition).
+  Пользователь: «иногда послушать делюкс — не проблема, могу скипнуть».
+
+### Проверено
+- `--list-groups` / `--list-priorities` (0 API) — 70 enabled, P1–P7 по 10.
+- `--dry-run --priority 1 --max-artists 3` (3 API, 90 hit / 0 miss).
+- `у` в главном меню → выход (input_helpers v1.1).
+- `n` / `т` / `д` в y/n-промптах → работают.
+- Ctrl-C в `_pause()` — безопасно, плейлист не тронут.
+
+### Заметки
+- Кэш bands: **164 записи**. JSON: **80/70**. API: **36/500 (7%)**.
+- **Рефакторинг `bands_reminder.py` приоритетнее `discover_artist.py`**
+  (используется чаще, растёт быстрее).
+
+### Открыто
+- Рефакторинг `discover_artist.py` v3.5 — следующая цель (5 модулей).
+- Рефакторинг `classical_discover.py` v4 — отложен.
+- `grep limit > 10` — не проверено (закрыто в v3.13).
 
 ---
 
-### Что важно перед коммитом
+## [v3.10] — 2026-11-17 (сессия 14)
 
-**1. Проверить, что `requirements.txt` существует.** В README ссылка на него. Если его нет — создать перед коммитом:
+### Добавлено
+- **`bands_reminder.py` v2.0.1** — полная перезапись с кэшем
+  `album_lookup.json` (TTL 30 дней, атомарная запись). Флаги
+  `--clear-cache`, `--no-cache`.
+- **Кэш `album_lookup.json`** — `version=1`, ключ
+  `normalize(artist) + "||" + normalize(album)`. Записи: `spotify_album_id`,
+  `spotify_album_name`, `album_type`, `total_tracks`, `skip_reason`,
+  `deluxe_fallback`, `checked_at`. **uris не кэшируются** (треки могут
+  меняться). Кэшируются skip, no_match, matched.
+- **`_DELUXE_HINT` preference (v2.0.1)** — 4-уровневая: album (обычный) →
+  compilation → deluxe fallback → fuzzy. `_DELUXE_HINT` — preference,
+  **не фильтр** (если обычной версии нет, делюкс остаётся).
 
-```bash
-pip freeze > requirements.txt
-```
+### Исправлено
+- **v2.0.1 preference делюкса работает на живом.** The Cure: `The Top (Deluxe Edition)`
+  27 треков → `The Top (Remastered Version)` 10 треков.
+- **`deluxe_fallback` впервые на живом:** Interpol → `Turn On The Bright
+  Lights (Tenth Anniversary Edition)`, 28 треков. Обычной версии в первых
+  10 результатах search не было. Правило «делюкс, если обычной нет»
+  работает как задумано. **Не баг** — ограничение `limit=10`.
 
-Или вручную (минимально):
-```
-spotipy>=2.23
-psycopg2-binary>=2.9
-python-dotenv>=1.0
-requests>=2.31
-```
+### Проверено
+- **Кэш на 3 артистах:** 1-й прогон — 79 API (53 miss). 2-й — **3 API**
+  (53 hit / 0 miss). **Ratio 26×**.
+- **LIVE P1** — 10/10 артистов → **141 трек** в плейлист.
+  `Bands you should listen to` = 141 треков (было 62). API 146.
+- **429 с `Retry-After: 13186 s`** (~3.66 часа) при 462/500. Модель
+  бюджета уточнена: `DAILY_SOFT_LIMIT=500` — визуальный счётчик,
+  реальный лимит — скользящее окно 3–4 ч, ~600–800. После паузы 8+ ч
+  окно обнулилось → 621/500 (124%) прошло без 429.
 
-**2. `.env.example` уже есть** (я видел в вашем `git status`). Хорошо.
+### Заметки
+- **JSON переразмечен:** 80 записей, **70 enabled / 10 disabled**.
+  P1–P7 по 10 (было 16/28/24). Метки `must/normal/low` только для P1–P3.
+- **`single_manual`** — не аргумент `cache_store_match`, а постфактум
+  дописывается в `process_artist`.
+- API: **671/500 (134%)** на конец сессии 14, 429 не было (после паузы).
 
-**3. После сохранения `README.md` и `CHANGELOG.md` — `git status` должен показать их в untracked, дальше:**
-
-```bash
-git add README.md CHANGELOG.md
-git commit -m "docs: add README and CHANGELOG"
-```
-
-**4. Если `SUMMARY.md` уже лежит в корне** (вы скопировали в предыдущем шаге) — он тоже пойдёт в коммит (`git add SUMMARY.md`), если ещё не добавлен.
-
-**5. Финальная последовательность (если ещё не запушили):**
-
-```bash
-git add .gitignore README.md CHANGELOG.md SUMMARY.md
-git status   # проверьте, что там нет .spotify_cache, .bak, Summary/
-git commit --amend --no-edit   # если хотите объединить с первым коммитом
-# ИЛИ
-git commit -m "docs: add README and CHANGELOG"   # если хотите отдельным коммитом
-
-git remote add origin https://github.com/Becarefulangry/spotify_playlist_reader.git
-git branch -M main
-git push -u origin main
-```
-
-Если хотите **один** первый коммит (что логично для initial commit) — `--amend`. Если готовы **двумя** коммитами (`initial` + `docs`) — второй вариант тоже нормально.
+### Открыто
+- **Interpol на deluxe (28 треков)** — фикс через `search(limit=20)`
+  (1 строка, +0 API) — сделано в v3.11.
+- `input_helpers` v1 — **не проверен на живом**. Проверен в v3.11.
+- The Beatles — `group`/`priority`.
 
 ---
+
+## [v3.9] — 2026-11-17 (сессии 5–13)
+
+### Добавлено
+- **`bands_reminder.py` v1.5–v1.9** — категоризация (Вариант A): поля
+  `group` + `priority` в JSON + флаги `--group`, `--priority`,
+  `--max-artists`, `--list-groups`, `--list-priorities`.
+- **v1.6:** `album_type='single'` (вместо `len(uris)<=1`) — надёжнее.
+  `Who The F*** Are Arctic Monkeys?` (5 треков) ловится корректно.
+- **v1.7:** `_LIVE_HINT` — пропуск концертников.
+- **v1.8/v1.9:** интерактивное меню при запуске без флагов в TTY.
+  `main.py` не меняется — `module.main()` подхватывает меню автоматически.
+  v1.9 — единый пункт «По приоритету» + подменю динамически из `p_counts`.
+- **`_SOUNDTRACK_HINT`** (v1.9) — фикс Tindersticks →
+  `Les Salauds (Original Soundtrack)`.
+- **`_DEMO_HINT`** (v1.9) — фикс FJM → `I Love You, Honeybear Demos, etc.`
+
+### Исправлено
+- **fuzzy-Queen (v1.4 → v1.6).** v1.4 не работал: `_ROMAN_OR_DIGITS_END`
+  без `IGNORECASE`. После `normalize()` строки строчные → `[IVX]` не матчит
+  `i`/`iii` → `SequenceMatcher` 0.9375 ≥ 0.85 → ложный матч.
+  **Фикс:** `re.compile(r'(?:\b[IVX]+|\d+)$', re.IGNORECASE)`.
+  **Урок:** «проверено в голове» ≠ проверено.
+- **`try_create_playlist_quiet` убран** из `discover_artist.py` —
+  `user_playlist_create` всегда 403. Сразу `prompt_for_playlist_id`.
+- **Первое успешное LIVE `--group classic-rock,art-rock`** — 6 артистов
+  → 62 трека, описание обновлено, end-to-end работает.
+
+### Заметки
+- **`playlist_change_details` работает без scope `playlist-modify-*`**
+  (открытие сессии 8).
+- **`DAILY_SOFT_LIMIT=500` — визуальный.** 671/500 (134%) → 0 × 429.
+- **FJM = 31 API из 68 (46%)** в LIVE-сессии 13 — аргумент за кэш.
+- Пользователь включил 23 артиста: **64 enabled / 2 disabled**
+  (было 41/25). The Beatles резолвнулся через `get_artist`.
+- **`_LIVE_HINT` / `_SOUNDTRACK_HINT` / `_DEMO_HINT` / `_REMIX_HINT`** —
+  не менять без причины. `\bscore\b` не включён (Fugees «The Score»),
+  `alternate` — только в связке `takes/versions`.
+
+### Открыто
+- **Кэш `album_lookup.json`** — реализован в v3.10.
+- **`input_helpers` v1** — не проверен на живом.
+- `5Wabl1lPdNOeIn0SQ5A1mp` — `enabled:true`, `name:""` — случайный enable?
+- The Beatles — `group`/`priority`.
+- `allowed_album_ids`, Bach, Sibelius — отложены.
+
+---
+
+## [v3.8] — 2026-11-14 (сессии 5–10, инкремент к v3.6)
+
+### Добавлено
+- **`bands_reminder.py` v1.2–v1.4:**
+  - **v1.2** — retry при 429 для search / playlist-операций /
+    `playlist_change_details` (до 3 попыток, `Retry-After`).
+  - **v1.3** — счётчик API (session + daily), вывод после каждого артиста.
+  - **v1.4** — fuzzy-фикс (римские/арабские цифры в конце названия) +
+    skip синглов (`len(uris) <= 1`) + skip remix-альбомов (все треки
+    содержат `remix/edit/mix/rework/refix/bootleg/mashup`).
+- **`utils/input_helpers.py` v1 (новый, сессия 10)** — monkey-patch
+  `builtins.input()` для кириллицы в y/n:
+  - **Да:** `y`, `yes`, `yeah`, `yep`, `д`, `да`, `н` (физическая `y`).
+  - **Нет:** `n`, `no`, `nope`, `нет`, `т` (физическая `n`).
+  - Невалидный ввод → warning + **переспрос** (не сбрасывает сессию).
+  - Пустой Enter → `''`, caller решает.
+  - Работает только для промптов с `y/n` (regex `_YN_PROMPT`).
+  - Патч в `main.py`: `from utils import input_helpers; input_helpers.patch()`.
+
+### Исправлено
+- **`try_create_playlist_quiet` убран** из `discover_artist.py` (фикс A, v3.5).
+  Глотал 403 молча + тратил 2 сек паузы + 1 API. Теперь сразу
+  `prompt_for_playlist_id`, как в `classical_discover.py`.
+
+### ⚠️ Заявлено, но на живом не работало (фикс в v3.9)
+- **fuzzy-Queen** — `Greatest Hits I` vs `Greatest Hits III` (ratio ~0.97).
+  v1.4 добавил `_ROMAN_OR_DIGITS_END` **без `IGNORECASE`** → ложный матч.
+- **skip синглов** — v1.4 использовал `len(uris) <= 1`, но 2-трековые
+  синглы (`Who The F*** Are Arctic Monkeys?` — 5 треков) проходили.
+  **Фикс — v3.9 (v1.6): `album_type='single'`** (надёжнее).
+- **skip remix-альбомов** — работает (все треки матчат `_REMIX_HINT`).
+
+### Проверено
+- **LIVE `bands_reminder` v1.2:** 40 артистов → **288 треков** в плейлист,
+  API ~260, 0 × 429. Массовый прогон.
+- **LIVE 15 артистов:** 136 треков (сессия 8).
+- `input_helpers` v1 — **не проверен на живом**.
+
+### Заметки
+- **`playlist_change_details` работает без `playlist-modify-*`** (открытие
+  сессии 8): можно менять описание и содержимое существующего плейлиста,
+  нельзя только создавать новые.
+- **Кириллица в y/n — реальная проблема** (сессия 10): пользователь дважды
+  нажал `н` вместо `y`, сессия отменилась, 10 API впустую.
+- `check_unused_imports.py` — `discover_artist.py` 0 мёртвых импортов после
+  v3.5 (`to_api_exception` убран).
+
+### Открыто
+- **`input_helpers` v1** — не проверен на живом.
+- **fuzzy-Queen и skip-singles** — фикс в v3.9 (v1.6), не в v3.8.
+
+---
+
+## [v3.6] — 2026-11-05 (сессии 5–8, заменяет v3.5)
+
+### Добавлено
+- **`bands_reminder.py` v1.0–v1.1 (новая фича, сессии 7–8)** —
+  «Bands you should listen to»:
+  - **SQL к PostgreSQL** `public.scrobbles`, семантика `MIN(MAX(play_date))`
+    — альбом с самым старым `MAX(play_date)` среди всех треков.
+  - **Fuzzy-match** через `SequenceMatcher` с порогом **0.85**
+    (нормализация: lower, strip, убрать скобки, убрать
+    `- deluxe/remaster/...`, убрать `[^\w\s]`).
+  - **Перебор кандидатов:** если альбома нет в Spotify (`search(type='album')`),
+    берётся следующий по `last_play ASC`. Проверено на
+    `The War On Drugs → BIRP! February 2012` (не найден) → `Barrel of Batteries`.
+  - **v1.1:** обновление описания плейлиста через `playlist_change_details`
+    (`🔄 Обновлено: YYYY-MM-DD HH:MM (N треков)`).
+  - `cache/bands_reminder/last_run.json` — перезаписывается после
+    каждого артиста (без истории).
+  - `--dry-run` — только `last_run.json`.
+  - **БД — PostgreSQL напрямую через `psycopg2.connect()`**, не через
+    `db_cache.py`. DSN захардкожен.
+  - `data/bands_to_listen.json` — `playlist_id` + `artists[]` (`url`, `name`, `enabled`).
+
+### Проверено (на живом API)
+- **LIVE 15 артистов:** 15/15 matched с первого кандидата → **136 треков**
+  в плейлист, API ~45. Перебора не было (кроме 8 старых из сессии 7).
+- **LIVE 8 артистов (сессия 7):** 59 треков, API ~20. Перебор сработал
+  на `The War On Drugs → BIRP! February 2012`.
+- **`playlist_change_details` работает без `playlist-modify-*`** —
+  описание обновляется, несмотря на 403 в `user_playlist_create`.
+
+### Заметки
+- **`playlist_change_details` — открытие сессии 8:**
+
+  | Метод | Результат |
+  |---|---|
+  | `user_playlist_create` | **403** (нет scope) |
+  | `playlist_change_details` | **✅ работает** |
+  | `playlist_replace_items` | ✅ работает |
+  | `playlist_add_items` | ✅ работает |
+
+  Spotify даёт менять содержимое и описание существующего плейлиста даже
+  без `playlist-modify-*`, но не даёт создавать новые.
+- **JSON `bands_to_listen.json`:** 31 артист (8 старых + 23 новых),
+  **15 enabled / 16 disabled.** Пользователь сам включает disabled
+  порциями для контроля API-затрат.
+- **Не проверено:** `playlist_change_details` для публичных/чужих плейлистов.
+
+### Открыто
+- **fuzzy-Queen (v1.4) и skip singles (v1.4)** — см. v3.8.
+- **`input_helpers` v1** — появится в v3.8.
+- **`try_create_playlist_quiet` убран** — в v3.5, см. v3.8.
+
+---
+
+## [v3.4] — 2026-11-05 (сессии 5–6)
+
+### Добавлено
+- **Вариант B (recoverability)** в `artist_utils` / `artist_cache`:
+  - **`ALBUMS_MAX_LIMIT = 10`** — реальный max для `artist_albums`
+    у этого приложения (см. ниже).
+  - **Адаптивная пауза:** `_pause_current`, `_on_429()`, `_on_success()`,
+    `reset_pause()`. `PAUSE_BACKOFF=2.0`, `PAUSE_MAX=30.0`,
+    `PAUSE_RECOVERY_AFTER=5`. Цикл: `2→4→8→2(5 успехов)→30(потолок)→reset→2`.
+  - **Постраничное кэширование** (`partial.json`): `PARTIAL_TTL_HOURS=24`,
+    `_partial_path`, `_load_partial`, `_save_partial`, `_delete_partial`.
+    При Ctrl+C или 429 — `partial.json` сохранён, следующий запуск
+    продолжит с offset.
+  - **`format_rate_limit_message(retry_after, context)`** — короткий
+    (`< 3600`) и длинный (`>= 3600`) варианты.
+  - **`on_page` callback** в `get_artist_albums` (через `ArtistCache`).
+
+### Исправлено
+- **`ALBUMS_MAX_LIMIT`: путь 10 → 50 → 20 → 10.**
+  - Сессия 5: `50` по документации Spotify → `400 Invalid limit` на Kaidi Tatham.
+  - Сессия 6: `20` → снова `400 Invalid limit` на Sibelius.
+  - Сессия 6: `10` → **работает** (Kaidi Tatham 51 альбом).
+
+  **Урок:** проверять лимиты на живом API, а не по документации.
+  Реальный max зависит от типа приложения (Dev Mode?) или региона.
+
+- **Пустой кэш — двойная защита (сессия 6):**
+  - **Не сохранять пустой результат** — `if not albums: return`.
+  - **Не читать пустой кэш** — `cached_albums = cached.get('albums') or [];
+    if cached_albums: return`.
+
+  Причина: после `400 Invalid limit` пустой результат кэшировался на 30 дней
+  (Sibelius / Kaidi Tatham «без альбомов»). `_load_json` возвращал
+  `{'albums': [], 'fetched_at': ...}` — truthy, `if cached` = True.
+
+### Проверено
+- **Discover Artist, Kaidi Tatham** (режим `[4]`, мягкий): 51 альбом
+  из кэша, 8 треков в плейлист.
+- **Classical Discover, Kaidi Tatham:** 7 альбомов, отменено пользователем.
+- **`classical_progress`:** Караян `0/5/637`, Рахманинов `0/5/880`,
+  Kaidi Tatham `0/0/7`, Sibelius — нет (429).
+
+### Заметки
+- **«5× быстрее» не получилось.** Рахманинов 730 альбомов = 73 страницы
+  = ~3.5 мин. Вариант B — это **recoverability**, не скорость.
+- **Sibelius отложен** — пользователь 2 дня подряд ловил 429.
+  План: `classical_discover.py` (`batch=5`), проверить 429 заранее.
+- **`playlist_change_details`** ещё не открыт (будет в v3.6).
+- **`bands_reminder`** ещё не существует (будет в v3.6).
+- **`input_helpers`** ещё не существует (будет в v3.8).
+
+### Открыто
+- **Sibelius** — аккуратный тест, `batch=5`.
+- **Рефакторинг `discover_artist.py`** — приоритет 1.
+
+---
+
+## [v3.1] — 2026-11-02 (сессия 3)
+
+### Исправлено
+- **Live-фильтр (catch-all).** Не ловил `Live` в середине названия перед
+  тире (`Dog Man Star 20th Anniversary Live - Royal Albert Hall`, 26 треков,
+  18 «новых» проскочили в студийную выборку). Добавлен `r'\blive\b'`.
+- **Deluxe-группировка (3 фикса):**
+  - `(?:\d+\w*\s+)?` перед маркерами — ловит `20th Anniversary Edition`.
+  - `(?:\s*\([^)]*\))*\s*$` в конце — ловит `(Audio Version)` после `Edition`.
+  - `:` в character class `[-–—:]` — ловит `Autofiction: Expanded`,
+    `Antidepressants: Expanded`.
+- **Ввод `0` в размере партии → отмена.** Было `max(1, int('0'))` → 1.
+- **Проверка имени плейлиста при вводе ID.** Раньше пользователь создал
+  «Мой плейлист № 385» вместо `Suede — Discover Artist`, скрипт молча
+  проглотил. Теперь сравнивает и переспрашивает.
+
+### Добавлено
+- **Итоговый отчёт Discover** — «Найдено / из них дублей / Копилка».
+- **`[DEBUG]`-строки в `main()`** (временные) — диагностика потерь
+  альбомов между стадиями.
+
+### Проверено (на живом, Suede)
+- Режим `[1]` строгий: 30 → 4 live → 5 версий → **13 альбомов, 56 треков,
+  0 API** (всё из кэша). Плейлист создан и заполнен.
+- Итоговый отчёт сходится (`Найдено 56 = Копилка 56`).
+
+### Заметки
+- **B-sides и компиляции считаем альбомами.** `Sci-Fi Lullabies`,
+  `See You in the Next Life` остаются в `[1]`. Spotify помечает их
+  `album_type='album'` — скрипт не отличает.
+- **Мягкий режим для коллаборационных артистов.** Для Nouvelle Vague —
+  **только `[2]` мягкий**. Строгий `[1]` отсекает все треки с фитами.
+
+### Открыто
+- **🥇 Диагностика потерь альбомов (30 → 13).** Блокер для Караяна и Баха.
+- **🥈 Retry на `RemoteDisconnected`.** `TransientNetworkError`,
+  `_call_with_retry` (3 попытки × 3 сек), `albums_skipped_network`.
+- **🟢 Рефакторинг `discover_artist.py`** — после классики.
+- **🔴 Классика (Bach / Караян).** Караян: вариант C (через композиторов).
+- **`allowed_album_ids`** — не добавлен, могут всплывать «фантомы».
+
+---
+
+## До v3.1 — сессии 1–2 (архив)
+
+Точная хронология не зафиксирована. **Между v3.1 и v3.4 — сессия 4**
+(детали не сохранились, покрыты v3.4).
+
+**Базовая линия (сессии 1–2):**
+- `discover_artist.py` v1.0 — 4 режима дискографии, live-фильтр,
+  deluxe-группировка, партии.
+- `classical_discover.py` v1.0 — три статуса
+  (`completed`/`in_progress`/`new`), `appears_on` не используется.
+- `main.py` v2 — цветная плашка API, пункты 7 (Discover) + 8 (Classical).
+- `utils/` — `api_counter.py`, `lastfm_client.py` (+`_api_increment('lastfm')`),
+  `spotify_client.py` (+хук api_counter), `db_cache.py`, `artist_utils.py`,
+  `artist_cache.py`, `console.py`, `progress_bar.py`.
+
+**Сессия 4 (между v3.1 и v3.4):** видно по v3.4:
+- `discover_artist.py` v3.2–v3.3 — `TransientNetworkError` + `continue` +
+  `albums_skipped_network`.
+- `discover_artist.py` v3.4 — `find_artist` через `get_artist`.
+- `classical_discover.py` v4 — три статуса, `try_create_playlist` убран.
+- `artist_utils.py` v3.0–v3.2 — `SEARCH_MAX_LIMIT=10`,
+  `ALBUM_TRACKS_MAX_LIMIT=20`, `REQUEST_PAUSE=2.0`, `_call_with_retry`
+  (3 попытки × 3 сек), `RateLimitError` / `GeoBlockError`.
+- `artist_cache.py` v3.0–v3.2 — `DEFAULT_TTL_DAYS=30`, `invalidate_artist`.
+- `db_cache.py` — `FUZZY_MIN_LEN=5`, `FUZZY_THRESHOLD=0.85`,
+  `CONTAINS_LEN_RATIO=0.75`, `CONTAINS_BOOST=0.9`.
+
+---
+
+## Соглашение о версиях
+
+Версия файла в шапке (например, `v2.6.0`) — **внутренняя**, не git-тег.
+Меняется при любом изменении кода модуля. Полная карта текущих версий —
+в `SUMMARY.md` §2. Git-коммиты — отдельная история (`git log`).
