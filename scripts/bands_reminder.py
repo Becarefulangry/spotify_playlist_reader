@@ -1,58 +1,33 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Bands you should listen to — v2.3.2 (2026-11-24)
+Bands you should listen to — v2.6.0 (2026-11-30)
 
-= Что нового в v2.3.2 =
+= Что нового в v2.6.0 =
 
-  - data/bands_to_listen.json сохраняется в «плоском» виде (каждый
-    артист — одной строкой). Раньше json.dump(indent=2) при авторезолве
-    имён разворачивал файл на многострочный вид — ручные правки
-    пользователя «разваливались».
-  - Новый флаг --normalize-json: пересохраняет JSON в плоском виде
-    и выходит (0 API). Не запускает прогон.
-  - Функция dump_bands_json — в bands_config.py (v2.3.2).
+  Рефакторинг: логика обработки слота вынесена в bands_flow.py.
+  - _collect_bundle_artists, _collapse_album_versions, process_artist,
+    _apply_names → bands_flow.py (v1.0).
+  - В bands_reminder.py остались: main(), save_last_run, _entry_label,
+    _print_matched.
+  Логика 1:1 с v2.5.1. Только перенос.
 
-= v2.3.1 (сессия 20) =
+= v2.5.1 (2026-11-29) =
 
-  Фикс решения 'y' в ручном review синглов (include_singles=True):
-    - 'y' = «взять в этот раз» → matched, НО не кэшируется.
-    - 'a' = «взять всегда» → matched + кэш (single_manual='include').
-    - 'n' = «пропустить в этот раз» → не matched, не кэшируется.
-    - 's' = «пропускать всегда» → cached skip_reason='сингл (manual skip)'.
+  Схлопывание версий одного альбома по normalize(album), MAX(last_play)
+  в группе. Фикс «David Bowie Never Let Me Down (2013 + 2018 remaster)».
 
-= v2.3.0 (сессия 19) =
+= v2.5.0 (2026-11-28) =
 
-  Флаг include_singles на артиста (вариант B):
-    - include_singles=true — не отбрасывать синглы/EP.
-    - При включении флага кэшированные записи с skip_reason=
-      'сингл (album_type)' и total_tracks>=2 инвалидируются.
-    - Ручной review (y/n/a/s) — только для синглов 2+ треков.
-    - find_album_on_spotify с include_singles=True: single без deluxe
-      получает отдельный уровень preference.
+  bundle = 1 слот. process_artist bundle-aware: собирает кандидатов
+  со всех артистов бандла (parent + enabled linked), сортирует по
+  last_play ASC, идёт до первого matched.
 
-= v2.2.1 (сессия 19) =
+= v2.4.0 (2026-11-28) =
 
-  - fast-fail при 429 Retry-After > 300 в bands_spotify.
-  - PRIORITY_LABELS (p1–p7 + fallback) в bands_dialogs.
-  - [no_match] в свежем прогоне.
+  bundle group + solo (linked), url→id, --normalize-json расширен.
 
-= v2.2.0 (рефакторинг, шаги 5 + 6) =
-  См. саммари.
-
-Использование:
-  python3 scripts/bands_reminder.py                        # ИНТЕРАКТИВНОЕ МЕНЮ
-  python3 scripts/bands_reminder.py --dry-run
-  python3 scripts/bands_reminder.py --group uk-indie
-  python3 scripts/bands_reminder.py --priority 1
-  python3 scripts/bands_reminder.py --priority 1,2 --max-artists 10
-  python3 scripts/bands_reminder.py --max-artists 0
-  python3 scripts/bands_reminder.py --list-groups
-  python3 scripts/bands_reminder.py --list-priorities
-  python3 scripts/bands_reminder.py --normalize-json
-  python3 scripts/bands_reminder.py --clear-cache
-  python3 scripts/bands_reminder.py --dry-run --priority 1 --no-cache
-  python3 scripts/bands_reminder.py --dry-run --priority 1 --no-color
+= v2.3.2, v2.3.1, v2.3.0, v2.2.1, v2.2.0 = — см. саммари v3.17.
 """
 
 import os
@@ -65,30 +40,29 @@ import json
 from datetime import datetime
 
 from core.spotify_client import SpotifyPlaylistReader
-from utils.artist_utils import get_artist
 from utils import console_colors as cc
 
 from bands_config import (
     BANDS_JSON, CACHE_DIR, LAST_RUN_JSON, ALBUM_LOOKUP_JSON,
     PLAYLIST_ID_DEFAULT, CHUNK_SIZE, DEFAULT_MAX_ARTISTS,
-    is_low_priority_album, extract_artist_id,
     get_artist_group, get_artist_priority, get_artist_include_singles,
+    get_artist_id, get_artist_linked,
+    migrate_urls_to_ids,
     parse_csv_groups, parse_csv_priorities, filter_artists,
     dump_bands_json,
 )
-from bands_db import query_db_for_artist
 from bands_cache import (
-    load_cache, save_cache, clear_cache_file, make_cache_key,
-    cache_lookup, cache_store_skip, cache_store_no_match, cache_store_match,
+    load_cache, save_cache, clear_cache_file,
 )
 from bands_spotify import (
-    _api_tick, _reset_api_counter, get_session_api_calls, _format_api_line,
-    _call_with_429_retry, find_album_on_spotify, get_track_info,
-    update_playlist_description,
+    _reset_api_counter, get_session_api_calls, _format_api_line,
+    _call_with_429_retry, update_playlist_description,
 )
 from bands_dialogs import (
     build_args_interactive, print_groups, print_priorities,
-    ask_single_decision,
+)
+from bands_flow import (
+    process_artist, _apply_names,
 )
 
 try:
@@ -103,287 +77,55 @@ def save_last_run(payload):
         json.dump(payload, f, ensure_ascii=False, indent=2)
 
 
-def process_artist(reader, entry, cache=None):
-    include_singles = get_artist_include_singles(entry)
-
-    result = {
-        'url': entry.get('url', ''),
-        'artist_name': entry.get('name') or '',
-        'artist_id': extract_artist_id(entry.get('url', '')),
-        'group': get_artist_group(entry),
-        'priority': get_artist_priority(entry),
-        'include_singles': include_singles,
-        'status': 'pending',
-        'db_candidates': [],
-        'tried_albums': [],
-        'skipped_low_priority': [],
-        'matched': None,
-        'track_uris': [],
-        'track_count': 0,
-        'cache_hits': 0,
-        'cache_misses': 0,
-        'cache_invalidated': 0,
-        'manual_singles_decided': 0,
-    }
-
-    if not result['artist_id']:
-        result['status'] = 'bad_url'
-        return result
-
-    if not result['artist_name']:
-        try:
-            _api_tick()
-            info = get_artist(reader, result['artist_id'])
-            name = (info or {}).get('name')
-            if not name:
-                result['status'] = 'artist_lookup_failed'
-                return result
-            result['artist_name'] = name
-        except Exception as e:
-            result['status'] = 'artist_lookup_failed'
-            result['error'] = str(e)
-            return result
-
-    try:
-        candidates = query_db_for_artist(result['artist_name'])
-    except Exception as e:
-        result['status'] = 'db_error'
-        result['error'] = str(e)
-        return result
-
-    result['db_candidates'] = candidates
-    if not candidates:
-        result['status'] = 'no_db_albums'
-        return result
-
-    for cand in candidates:
-        album_name = cand['album']
-        result['tried_albums'].append(album_name)
-
-        # --- 1) Кэш ---
-        cached = cache_lookup(cache, result['artist_name'], album_name)
-        if cached:
-            result['cache_hits'] += 1
-            skip_reason = cached.get('skip_reason')
-
-            # v2.3.0: инвалидация старых авто-skip'ов синглов
-            if (include_singles
-                    and skip_reason == 'сингл (album_type)'
-                    and (cached.get('total_tracks') or 0) >= 2):
-                del cache['albums'][make_cache_key(result['artist_name'], album_name)]
-                result['cache_invalidated'] += 1
-                print(cc.c_dim(
-                    f"      🔄 [cache-invalidate] «{album_name}»: "
-                    f"пересчёт при include_singles=True"
-                ))
-                cached = None
-                skip_reason = None
-
-            if cached:
-                if skip_reason == 'no_spotify_match':
-                    print(cc.c_cached(
-                        f"      💾 [cached] «{album_name}» — no match, ищем дальше"
-                    ))
-                    continue
-
-                if skip_reason:
-                    result['skipped_low_priority'].append({
-                        'db_album': album_name,
-                        'spotify_album': cached.get('spotify_album_name'),
-                        'track_count': cached.get('total_tracks') or 0,
-                        'reason': skip_reason,
-                        'cached': True,
-                    })
-                    print(cc.c_cached(
-                        f"      💾 [cached] «{cached.get('spotify_album_name')}» "
-                        f"— {skip_reason}, ищем дальше"
-                    ))
-                    continue
-
-                sp_album_id = cached.get('spotify_album_id')
-                if sp_album_id:
-                    try:
-                        uris, names = get_track_info(reader, sp_album_id)
-                    except Exception as e:
-                        print(cc.c_warn(f"      ⚠️  get_album_tracks (cached) fail: {e}"))
-                        continue
-                    if not uris:
-                        continue
-
-                    result['status'] = 'matched'
-                    result['matched'] = {
-                        'db_album': album_name,
-                        'db_last_play': cand['last_play'],
-                        'db_plays': cand['plays'],
-                        'spotify_album_id': sp_album_id,
-                        'spotify_album_name': cached.get('spotify_album_name'),
-                        'spotify_album_artists': [],
-                        'spotify_total_tracks': cached.get('total_tracks'),
-                        'spotify_release_date': None,
-                        'spotify_album_type': cached.get('album_type'),
-                        'deluxe_fallback': cached.get('deluxe_fallback', False),
-                        'cached': True,
-                        'single_manual': cached.get('single_manual'),
-                    }
-                    result['track_uris'] = uris
-                    result['track_count'] = len(uris)
-                    suffix = ' [deluxe-fallback]' if cached.get('deluxe_fallback') else ''
-                    if cached.get('single_manual') == 'include':
-                        suffix += ' [manual include]'
-                    print(cc.c_cached_matched(
-                        f"      💾 [cached] matched «{cached.get('spotify_album_name')}» "
-                        f"→ {len(uris)} треков{suffix}"
-                    ))
-                    return result
-
-                del cache['albums'][make_cache_key(result['artist_name'], album_name)]
-
-        # --- 2) Свежий поиск ---
-        result['cache_misses'] += 1
-        sp_album, deluxe_fallback = find_album_on_spotify(
-            reader.sp, result['artist_name'], album_name,
-            include_singles=include_singles,
-        )
-        if not sp_album:
-            cache_store_no_match(cache, result['artist_name'], album_name)
-            print(cc.c_warn(
-                f"      🔍 [no_match] «{album_name}» — не найден в Spotify"
-            ))
-            continue
-
-        try:
-            uris, names = get_track_info(reader, sp_album['id'])
-        except Exception as e:
-            print(cc.c_warn(f"      ⚠️  get_album_tracks fail: {e}"))
-            continue
-        if not uris:
-            continue
-
-        # --- 2a) Ручной review синглов при include_singles=True ---
-        force_include = False
-        pending_manual_include = False
-        skip_cache = False  # v2.3.1: 'y' — matched сейчас, не кэшируем
-
-        if include_singles and sp_album.get('album_type') == 'single':
-            # 1-трековые отбрасываем без вопросов (вариант B)
-            if len(uris) <= 1:
-                result['skipped_low_priority'].append({
-                    'db_album': album_name,
-                    'spotify_album': sp_album.get('name'),
-                    'track_count': len(uris),
-                    'reason': 'сингл',
-                })
-                cache_store_skip(cache, result['artist_name'], album_name,
-                                 sp_album, 'сингл', len(uris), deluxe_fallback)
-                print(cc.c_skip(
-                    f"      ⏭  «{sp_album.get('name')}» — сингл "
-                    f"({len(uris)} треков), ищем дальше"
-                ))
-                continue
-
-            decision = ask_single_decision(sp_album.get('name'), names)
-            result['manual_singles_decided'] += 1
-
-            if decision == 'n':
-                result['skipped_low_priority'].append({
-                    'db_album': album_name,
-                    'spotify_album': sp_album.get('name'),
-                    'track_count': len(uris),
-                    'reason': 'сингл (manual skip this run)',
-                    'manual': 'skip_once',
-                })
-                print(cc.c_skip(
-                    f"      ⏭  «{sp_album.get('name')}» — пропущен вручную (разово)"
-                ))
-                continue
-
-            if decision == 's':
-                cache_store_skip(cache, result['artist_name'], album_name,
-                                 sp_album, 'сингл (manual skip)',
-                                 len(uris), deluxe_fallback)
-                result['skipped_low_priority'].append({
-                    'db_album': album_name,
-                    'spotify_album': sp_album.get('name'),
-                    'track_count': len(uris),
-                    'reason': 'сингл (manual skip)',
-                    'manual': 'skip_always',
-                })
-                print(cc.c_skip(
-                    f"      ⏭  «{sp_album.get('name')}» — пропущен вручную (всегда)"
-                ))
-                continue
-
-            # y / a — берём
-            force_include = True
-            if decision == 'a':
-                pending_manual_include = True
-            elif decision == 'y':
-                # v2.3.1: 'y' — matched сейчас, но НЕ кэшируем match.
-                skip_cache = True
-
-        # --- 2b) is_low_priority_album ---
-        skip, reason = is_low_priority_album(
-            uris, names,
-            sp_album.get('album_type'),
-            sp_album.get('name'),
-            include_singles=include_singles,
-            force_include=force_include,
-        )
-        if skip:
-            result['skipped_low_priority'].append({
-                'db_album': album_name,
-                'spotify_album': sp_album.get('name'),
-                'track_count': len(uris),
-                'reason': reason,
-            })
-            cache_store_skip(cache, result['artist_name'], album_name,
-                             sp_album, reason, len(uris), deluxe_fallback)
-            print(cc.c_skip(
-                f"      ⏭  «{sp_album.get('name')}» — {reason} "
-                f"({len(uris)} треков), ищем дальше"
-            ))
-            continue
-
-        # v2.3.1: 'y' не кэшируем — следующий прогон спросит снова
-        if not skip_cache:
-            cache_store_match(cache, result['artist_name'], album_name,
-                              sp_album, deluxe_fallback)
-            if pending_manual_include:
-                cache_key = make_cache_key(result['artist_name'], album_name)
-                if cache_key in cache['albums']:
-                    cache['albums'][cache_key]['single_manual'] = 'include'
-
-        result['status'] = 'matched'
-        result['matched'] = {
-            'db_album': album_name,
-            'db_last_play': cand['last_play'],
-            'db_plays': cand['plays'],
-            'spotify_album_id': sp_album['id'],
-            'spotify_album_name': sp_album.get('name'),
-            'spotify_album_artists': [a.get('name') for a in sp_album.get('artists', [])],
-            'spotify_total_tracks': sp_album.get('total_tracks'),
-            'spotify_release_date': sp_album.get('release_date'),
-            'spotify_album_type': sp_album.get('album_type'),
-            'deluxe_fallback': deluxe_fallback,
-            'cached': False,
-            'single_manual': 'include' if pending_manual_include else ('once' if skip_cache else None),
-        }
-        result['track_uris'] = uris
-        result['track_count'] = len(uris)
-        return result
-
-    result['status'] = 'no_spotify_match'
-    return result
+def _entry_label(entry):
+    """v2.5.0: 'Name (+N)' для бандла, 'Name' для обычного."""
+    name = entry.get('name') or get_artist_id(entry) or '?'
+    linked_count = len(get_artist_linked(entry))
+    if linked_count:
+        return f"{name} (+{linked_count})"
+    return name
 
 
-# ---------- main ----------
+def _print_matched(result):
+    """v2.5.0: печать matched с учётом bundle."""
+    m = result['matched']
+    matched_from = m.get('db_artist') or result['artist_name']
+    linked_count = result.get('linked_count', 0)
+
+    if linked_count:
+        print("   " + cc.c_matched(
+            f"✅ {result['artist_name']} (+{linked_count}) → «{m['db_album']}» "
+            f"от {matched_from}"
+        ))
+    else:
+        print("   " + cc.c_matched(
+            f"✅ {result['artist_name']} → «{m['db_album']}»"
+        ))
+
+    print(f"      последнее прослушивание: {m['db_last_play']} "
+          f"({m['db_plays']} прослушиваний)")
+    rel = m.get('spotify_release_date')
+    deluxe_mark = " [deluxe-fallback]" if m.get('deluxe_fallback') else ""
+    manual = m.get('single_manual')
+    manual_mark = ""
+    if manual == 'include':
+        manual_mark = " [manual include]"
+    elif manual == 'once':
+        manual_mark = " [manual once]"
+    if rel:
+        print(f"      Spotify: «{m['spotify_album_name']}» ({rel}), "
+              f"{result['track_count']} треков{deluxe_mark}{manual_mark}")
+    else:
+        print(f"      Spotify: «{m['spotify_album_name']}», "
+              f"{result['track_count']} треков{deluxe_mark}{manual_mark}")
+
 
 def main():
     if '--no-color' in sys.argv:
         cc.disable()
 
     parser = argparse.ArgumentParser(
-        description='Bands you should listen to (v2.3.2)',
+        description='Bands you should listen to (v2.6.0)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument('--dry-run', action='store_true',
@@ -394,14 +136,13 @@ def main():
                         help='Фильтр по приоритету (через запятую: 1,2)')
     parser.add_argument('--max-artists', type=int, default=DEFAULT_MAX_ARTISTS,
                         help=f'Лимит артистов за прогон (0 = без лимита, '
-                             f'default {DEFAULT_MAX_ARTISTS})')
+                             f'default {DEFAULT_MAX_ARTISTS}). bundle = 1 слот')
     parser.add_argument('--list-groups', action='store_true',
                         help='Показать доступные группы и выйти')
     parser.add_argument('--list-priorities', action='store_true',
                         help='Показать распределение приоритетов и выйти')
     parser.add_argument('--normalize-json', action='store_true',
-                        help='Пересохранить bands_to_listen.json в плоском виде '
-                             'и выйти (0 API)')
+                        help='url→id + пересохранить JSON в плоском виде и выйти (0 API)')
     parser.add_argument('--clear-cache', action='store_true',
                         help='Удалить album_lookup.json и выйти (0 API)')
     parser.add_argument('--no-cache', action='store_true',
@@ -435,9 +176,12 @@ def main():
         args = parser.parse_args()
 
     # --- offline-операции ---
-    if getattr(args, 'normalize_json', False):        
+    if getattr(args, 'normalize_json', False):
+        migrated, errors = migrate_urls_to_ids(cfg)
         dump_bands_json(cfg, BANDS_JSON)
-        print(f"💾 {BANDS_JSON.name} пересохранён в плоском виде")
+        print(f"💾 {BANDS_JSON.name} пересохранён в плоском виде (url→id: {migrated})")
+        for e in errors:
+            print(f"  ⚠️  {e}")
         return
 
     if args.clear_cache:
@@ -470,6 +214,10 @@ def main():
         print("   Подсказка: `--list-groups` или `--list-priorities`.")
         sys.exit(1)
 
+    to_process = filtered
+    n_bundles = sum(1 for a in filtered if get_artist_linked(a))
+    n_linked_total = sum(len(get_artist_linked(a)) for a in filtered)
+
     _reset_api_counter()
 
     print(cc.c_bold(f"📋 Enabled в JSON: {total_enabled} (всего записей: {len(all_artists)})"))
@@ -482,14 +230,17 @@ def main():
                         f"(сортировка по priority)"))
     else:
         print(f"   🎯 К обработке: {len(filtered)}")
+    if n_bundles:
+        print(cc.c_dim(f"   ↳ bundle: {n_bundles} слотов с {n_linked_total} linked "
+                       f"(один matched на бандл)"))
     print(f"🎯 Плейлист: {playlist_id}")
     print(f"🚦 Режим: {'DRY-RUN' if args.dry_run else 'LIVE (очистка + заливка)'}")
 
-    singles_artists = [a for a in filtered if get_artist_include_singles(a)]
+    singles_artists = [a for a in to_process if get_artist_include_singles(a)]
     if singles_artists:
-        names = ', '.join((a.get('name') or a.get('url', '?')[:40])
+        names = ', '.join((a.get('name') or get_artist_id(a) or '?')
                           for a in singles_artists)
-        print(f"   💿 include_singles=True у: {names}")
+        print(f"   💿 include_singles=True у (parent): {names}")
 
     cache = load_cache(no_cache=args.no_cache)
     if cache is None:
@@ -522,6 +273,8 @@ def main():
             'max_artists': max_artists,
             'total_enabled_in_json': total_enabled,
             'processed': len(filtered),
+            'bundles_with_linked': n_bundles,
+            'linked_count_total': n_linked_total,
             'truncated': truncated,
         },
         'artists': [],
@@ -545,11 +298,11 @@ def main():
     manual_singles_total = 0
     deluxe_fallback_count = 0
 
-    for idx, entry in enumerate(filtered, 1):
-        label = entry.get('name') or entry.get('url', '?')
+    for idx, entry in enumerate(to_process, 1):
         prio_mark = f"[P{get_artist_priority(entry)}]"
         singles_mark = " [singles]" if get_artist_include_singles(entry) else ""
-        print(cc.c_artist(f"[{idx}/{len(filtered)}] {prio_mark}{singles_mark} {label}"))
+        print(cc.c_artist(f"[{idx}/{len(to_process)}] {prio_mark}{singles_mark} "
+                          f"{_entry_label(entry)}"))
 
         result = process_artist(reader, entry, cache)
         run_payload['artists'].append(result)
@@ -560,28 +313,9 @@ def main():
         manual_singles_total += result.get('manual_singles_decided', 0)
 
         if result['status'] == 'matched':
-            m = result['matched']
-            if m.get('deluxe_fallback'):
+            if result['matched'].get('deluxe_fallback'):
                 deluxe_fallback_count += 1
-            print("   " + cc.c_matched(
-                f"✅ {result['artist_name']} → «{m['db_album']}»"
-            ))
-            print(f"      последнее прослушивание: {m['db_last_play']} "
-                  f"({m['db_plays']} прослушиваний)")
-            rel = m.get('spotify_release_date')
-            deluxe_mark = " [deluxe-fallback]" if m.get('deluxe_fallback') else ""
-            manual = m.get('single_manual')
-            manual_mark = ""
-            if manual == 'include':
-                manual_mark = " [manual include]"
-            elif manual == 'once':
-                manual_mark = " [manual once]"
-            if rel:
-                print(f"      Spotify: «{m['spotify_album_name']}» ({rel}), "
-                      f"{result['track_count']} треков{deluxe_mark}{manual_mark}")
-            else:
-                print(f"      Spotify: «{m['spotify_album_name']}», "
-                      f"{result['track_count']} треков{deluxe_mark}{manual_mark}")
+            _print_matched(result)
             all_uris.extend(result['track_uris'])
         elif result['status'] == 'no_db_albums':
             print(cc.c_warn(f"   ⚠️  {result['artist_name']}: нет альбомов в БД"))
@@ -592,34 +326,36 @@ def main():
             ))
         else:
             print(cc.c_error(
-                f"   ❌ {result['artist_name'] or entry.get('url')}: "
+                f"   ❌ {result['artist_name'] or result.get('artist_id')}: "
                 f"{result['status']} {result.get('error', '')}"
             ))
 
         print(_format_api_line())
 
-        if result['artist_name'] and not entry.get('name'):
-            names_to_save[entry['url']] = result['artist_name']
+        for aid, name in (result.get('names_resolved') or {}).items():
+            if name:
+                names_to_save[aid] = name
 
         save_last_run(run_payload)
         if cache is not None:
             save_cache(cache)
 
     if names_to_save:
-        for a in all_artists:
-            if a.get('url') in names_to_save and not a.get('name'):
-                a['name'] = names_to_save[a['url']]
-        dump_bands_json(cfg, BANDS_JSON)
-        print(f"\n💾 Обновил имена в {BANDS_JSON.name} ({len(names_to_save)}) "
-              f"[плоский вид]")
+        n_updated = _apply_names(cfg, names_to_save)
+        if n_updated:
+            dump_bands_json(cfg, BANDS_JSON)
+            print(f"\n💾 Обновил имена в {BANDS_JSON.name} ({n_updated}) "
+                  f"[плоский вид]")
 
     matched_n = sum(1 for r in run_payload['artists'] if r['status'] == 'matched')
     print()
     print(cc.c_bold(
-        f"📊 Итог: {matched_n}/{len(filtered)} артистов → {len(all_uris)} треков "
+        f"📊 Итог: {matched_n}/{len(to_process)} слотов → {len(all_uris)} треков "
         f"| пропущено (сингл/live/саундтрек/демо/ремикс): {total_skipped} "
         f"| API за сессию: {get_session_api_calls()}"
     ))
+    if n_bundles:
+        print(f"   ↳ bundle: {n_bundles} слотов с {n_linked_total} linked")
     if deluxe_fallback_count:
         print(f"   📦 deluxe-fallback: {deluxe_fallback_count}")
     if cache_invalidated_total:
@@ -663,8 +399,13 @@ def main():
                 manual_mark = " [manual]"
             elif manual == 'once':
                 manual_mark = " [once]"
-            print(f"   {r['artist_name']:30} → «{m['db_album']}»  "
-                  f"({r['track_count']} треков){deluxe_mark}{manual_mark}")
+            lc = r.get('linked_count', 0)
+            bundle_mark = f" (+{lc})" if lc else ""
+            from_mark = ""
+            if lc and m.get('db_artist') and m['db_artist'] != r['artist_name']:
+                from_mark = f" от {m['db_artist']}"
+            print(f"   {r['artist_name']:30}{bundle_mark} → «{m['db_album']}»  "
+                  f"({r['track_count']} треков){deluxe_mark}{manual_mark}{from_mark}")
     print(f"   ─────────────────────────────────────────────────")
     print(cc.c_bold(f"   Итого: {len(all_uris)} треков"))
     print("─" * 60)

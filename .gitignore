@@ -1,34 +1,60 @@
-# Python
+# ===== Python =====
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
+*$py.class
+*.so
+.Python
 build/
 dist/
 *.egg-info/
-.eggs/
 
-# Virtual environments
+# ===== Виртуальное окружение =====
 venv/
 env/
-.venv/
 ENV/
 
-# Secrets & Spotify session
+# ===== Секреты и токены — НИКОГДА в git =====
 .env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets.json
 .spotify_cache
+.spotipy*
 *.token
-credentials*.json
+*.tokens
 
-# Runtime caches
+# ===== Локальные бэкапы (на время рефакторинга) =====
+*.bak
+*.bak.*
+
+# ===== Кэш приложения =====
 cache/
+
+# ===== Архив саммари (сведён в README / SUMMARY) =====
+Summary/
+
+# ===== База данных =====
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.sql
+
+# ===== Логи =====
 *.log
 logs/
 
-# OS / editors
-.DS_Store
+# ===== Редакторы и ОС =====
 .vscode/
 .idea/
 *.swp
 *.swo
 *~
+.DS_Store
+Thumbs.db
+
+# ===== Jupyter =====
+.ipynb_checkpoints

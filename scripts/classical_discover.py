@@ -32,17 +32,29 @@ v3 (2026-11-03):
 v4 (2026-11-03):
 - in_progress сортируется по году (было: порядок из set — рандом).
 - Убран try_create_playlist: у приложения нет scope playlist-modify-private,
-  API-вызов всё равно падал с 403. Теперь сразу prompt_for_playlist_id
-  (как и было решено: пользователь всегда создаёт плейлист вручную).
-  Экономит 1 API-запрос и не показывает заведомо провальную попытку.
+  API-вызов всё равно падал с 403. Теперь сразу prompt_for_playlist_id.
+
+v5 (сессия 23, 2026-11-27):
+- Рефакторинг на плоские модули (по аналогии с discover_artist v3.8):
+    * classical_config  — константы, pure-утилиты, filter_tracks_loose,
+                          deduplicate_tracks, apply_direction.
+    * classical_storage — progress JSON + evaluate_albums_state.
+    * classical_playlist — Spotify: find/add/clear/prompt/create_or_update.
+    * classical_dialogs — ask_artist_role, ask_batch_direction,
+                          print_in_progress_list, print_tracks_list.
+- classical_discover.py оставлен как точка входа:
+  find_artist + process_batch + main. Логика не менялась.
+- Inline-блоки "В работе" и "НЕПРОСЛУШАННЫЕ ТРЕКИ" вынесены в диалоги.
+
+v5.1 (сессия 25, 2026-11-30):
+- find_artist вынесен в artist_search.py (общий с discover_artist).
+  Логика 1:1. Из импортов убраны parse_artist_url / search_artist_by_name /
+  get_artist — использовались только в find_artist.
 """
 import sys
 import os
-import re
-import time
-import json
 import logging
-from typing import List, Dict, Optional, Set, Tuple
+from typing import List, Dict
 
 logging.getLogger('spotipy').setLevel(logging.CRITICAL)
 logging.getLogger('urllib3').setLevel(logging.CRITICAL)
@@ -51,14 +63,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.spotify_client import SpotifyPlaylistReader
 from utils import console as con
-from utils.progress_bar import Spinner, ProgressBar
+from utils.progress_bar import Spinner
 from utils.db_cache import DBCache
 from utils.artist_cache import ArtistCache
 from utils.artist_utils import (
-    parse_artist_url,
-    search_artist_by_name,
-    get_artist,
-    extract_track_info,
     disable_auto_retry,
     format_rate_limit_message,
     RateLimitError,
@@ -66,528 +74,30 @@ from utils.artist_utils import (
     TransientNetworkError,
 )
 
-
-# ========== НАСТРОЙКИ ==========
-MAX_SESSION_API_CALLS = 100
-DEFAULT_BATCH_SIZE = 10
-CHUNK_SIZE = 100
-PAUSE_BETWEEN_CHUNKS = 1.5
-MIN_TRACK_DURATION_MS = 31000
-
-CLASSICAL_PROGRESS_DIR = 'cache/classical_progress'
-# ==============================
-
-
-# ========== УТИЛИТЫ ==========
-
-def normalize_artist(s: str) -> str:
-    s = re.sub(r'[^\w\s]', ' ', s)
-    s = ' '.join(s.split())
-    return s.lower().strip()
-
-
-def truncate(s: str, length: int) -> str:
-    if len(s) <= length:
-        return s
-    return s[:length - 1] + '…'
-
-
-def format_duration(ms: int) -> str:
-    seconds = ms // 1000
-    return f"{seconds // 60}:{seconds % 60:02d}"
-
-
-def parse_album_release_year(release_date: str) -> int:
-    if not release_date:
-        return 0
-    m = re.match(r'(\d{4})', release_date)
-    return int(m.group(1)) if m else 0
-
-
-def is_long_enough(track: Dict) -> bool:
-    return track.get('duration_ms', 0) >= MIN_TRACK_DURATION_MS
-
-
-def parse_playlist_url(text: str) -> Optional[str]:
-    for pattern in (
-        r'open\.spotify\.com/playlist/([a-zA-Z0-9]+)',
-        r'spotify:playlist:([a-zA-Z0-9]+)',
-    ):
-        m = re.search(pattern, text)
-        if m:
-            return m.group(1)
-    return None
-
-
-# ========== ПРОГРЕСС ==========
-
-def _ensure_dir(path):
-    os.makedirs(path, exist_ok=True)
-
-
-def load_classical_progress(artist_id: str) -> Dict:
-    path = f"{CLASSICAL_PROGRESS_DIR}/{artist_id}.json"
-    try:
-        with open(path, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        return {}
-
-
-def save_classical_progress(artist_id: str, artist_name: str, role: str,
-                             processed_ids: Set[str], completed_ids: Set[str],
-                             direction: Optional[str] = None):
-    _ensure_dir(CLASSICAL_PROGRESS_DIR)
-    path = f"{CLASSICAL_PROGRESS_DIR}/{artist_id}.json"
-    existing = load_classical_progress(artist_id)
-    data = {
-        'artist_id': artist_id,
-        'artist_name': artist_name,
-        'role': role,
-        'processed_album_ids': sorted(processed_ids),
-        'completed_album_ids': sorted(completed_ids),
-        'batch_direction': direction or existing.get('batch_direction', 'oldest_first'),
-        'last_run': time.strftime('%Y-%m-%dT%H:%M:%S'),
-    }
-    with open(path, 'w', encoding='utf-8') as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-
-
-# ========== ПРОВЕРКА СТАТУСА АЛЬБОМОВ ==========
-
-def evaluate_albums_state(artist_name: str,
-                           processed_ids: Set[str],
-                           completed_ids: Set[str],
-                           all_albums: List[Dict],
-                           artist_cache: ArtistCache,
-                           db_cache: DBCache) -> Tuple[Set[str], List[Tuple[Dict, int, int]]]:
-    """
-    Проходит по processed_ids (что уже брали) и определяет статус каждого:
-    - все треки прослушаны → добавляется в new_completed
-    - иначе → попадает в in_progress как (album_dict, listened, total)
-
-    Возвращает (new_completed, in_progress_list).
-    Уже completed_ids не проверяются повторно.
-    """
-    albums_by_id = {a['id']: a for a in all_albums}
-    new_completed: Set[str] = set()
-    in_progress: List[Tuple[Dict, int, int]] = []
-
-    for album_id in processed_ids:
-        if album_id in completed_ids:
-            continue
-        album = albums_by_id.get(album_id)
-        if not album:
-            new_completed.add(album_id)
-            continue
-
-        try:
-            raw_tracks, _ = artist_cache.get_album_tracks(album_id)
-        except Exception:
-            new_completed.add(album_id)
-            continue
-
-        if not raw_tracks:
-            new_completed.add(album_id)
-            continue
-
-        track_infos = [extract_track_info(t, album) for t in raw_tracks]
-        track_infos = [ti for ti in track_infos if ti]
-
-        if not track_infos:
-            new_completed.add(album_id)
-            continue
-
-        listened = sum(
-            1 for ti in track_infos
-            if db_cache.is_track_listened_soft_multi(
-                ti['name'], ti.get('artists') or [artist_name]
-            )
-        )
-
-        if listened == len(track_infos):
-            new_completed.add(album_id)
-        else:
-            in_progress.append((album, listened, len(track_infos)))
-
-    return new_completed, in_progress
-
-
-# ========== ДЕДУПЛИКАЦИЯ ==========
-
-def deduplicate_tracks(tracks: List[Dict]) -> List[Dict]:
-    seen = set()
-    result = []
-    for t in tracks:
-        artist = t.get('artists', [''])[0] if t.get('artists') else ''
-        name = t.get('name', '').strip()
-        duration = t.get('duration_ms', 0)
-        if not artist or not name:
-            continue
-        rounded = round(duration / 3000) * 3000
-        key = (normalize_artist(artist), normalize_artist(name), rounded)
-        if key in seen:
-            continue
-        seen.add(key)
-        result.append(t)
-    return result
-
-
-# ========== ПОИСК АРТИСТА ==========
-
-def find_artist(reader) -> Optional[Dict]:
-    print()
-    print(con.header("🎨 ПОИСК АРТИСТА"))
-    print("-" * 70)
-    print("💡 Введите имя артиста ИЛИ ссылку Spotify (open.spotify.com/artist/...)")
-    print()
-
-    while True:
-        user_input = input("🔍 Поиск (или 'e' для выхода): ").strip()
-        if user_input.lower() in ['exit', 'quit', 'q', 'e']:
-            return None
-        if not user_input:
-            continue
-
-        artist_id = parse_artist_url(user_input)
-        if artist_id:
-            print(f"\n🔗 Ссылка распознана. Загрузка артиста...")
-            spinner = Spinner("Загрузка...")
-            spinner.start()
-            try:
-                artist = get_artist(reader, artist_id)
-                spinner.stop()
-                if artist:
-                    print(f"{con.ok('✅')} {artist.get('name')}")
-                    return artist
-                return None
-            except RateLimitError as e:
-                spinner.stop()
-                print(con.api_error(format_rate_limit_message(
-                    e.retry_after, context='при загрузке артиста')))
-                return None
-            except GeoBlockError:
-                spinner.stop()
-                print(con.api_error("🌍 Spotify недоступен в вашей стране."))
-                return None
-            except TransientNetworkError as e:
-                spinner.stop()
-                print(con.api_error(f"📡 Сетевой сбой: {e}"))
-                return None
-
-        print(f"\n🔍 Поиск '{user_input}'...")
-        spinner = Spinner("Поиск...")
-        spinner.start()
-        try:
-            matches = search_artist_by_name(reader, user_input)
-        except RateLimitError as e:
-            spinner.stop()
-            print(con.api_error(format_rate_limit_message(
-                e.retry_after, context='при поиске артиста')))
-            return None
-        except GeoBlockError:
-            spinner.stop()
-            print(con.api_error("🌍 Spotify недоступен в вашей стране."))
-            return None
-        except TransientNetworkError as e:
-            spinner.stop()
-            print(con.api_error(f"📡 Сетевой сбой: {e}"))
-            return None
-        spinner.stop()
-
-        if len(matches) == 0:
-            print(con.warn(f"❌ Артист '{user_input}' не найден."))
-            continue
-
-        if len(matches) == 1:
-            artist = matches[0]
-            print(f"{con.ok('✅ Найден:')} {artist.get('name')}")
-            return artist
-
-        print(f"\n{con.warn('⚠️  Найдено несколько артистов:')}")
-        for i, a in enumerate(matches, 1):
-            print(f"   [{i}] {a.get('name')} (id: {a.get('id')})")
-        print(f"\n💡 Вставьте ссылку на нужного артиста в Spotify.")
-
-
-# ========== ДИАЛОГИ ==========
-
-def ask_artist_role(previous_role: Optional[str] = None) -> str:
-    print()
-    print(con.header("🎭 Кто это?"))
-    print("   [1] Композитор (Бетховен, Бах, Моцарт)")
-    print("   [2] Исполнитель / дирижёр / оркестр")
-    print(con.muted("\n💡 Механика одинаковая: album-группа, мягкий фильтр, live не отсекаем."))
-
-    default = '1'
-    if previous_role == 'performer':
-        default = '2'
-        print(f"   {con.muted('Прошлый выбор:')} {con.accent('исполнитель')}")
-    elif previous_role == 'composer':
-        print(f"   {con.muted('Прошлый выбор:')} {con.accent('композитор')}")
-
-    while True:
-        choice = input(f"\n👉 Выбор (Enter = {default}): ").strip()
-        if not choice:
-            choice = default
-        if choice == '1':
-            return 'composer'
-        if choice == '2':
-            return 'performer'
-        print(con.error("❌ Введите 1 или 2"))
-
-
-def ask_batch_direction(previous_direction: Optional[str],
-                        earliest_year: int, latest_year: int) -> str:
-    print()
-    print(con.header("📦 Откуда брать партию?"))
-    print(f"   [1] От самых ранних ({earliest_year or '????'} → {latest_year or '????'})")
-    print("       — исторические записи, часто моно")
-    print(f"   [2] От самых поздних ({latest_year or '????'} → {earliest_year or '????'})")
-    print("       — зрелые записи, часто стерео/цифра")
-    print("   [3] Чередование (пополам старых и новых)")
-
-    default = '1'
-    if previous_direction == 'newest_first':
-        default = '2'
-        print(f"   {con.muted('Прошлый выбор:')} {con.accent('с конца')}")
-    elif previous_direction == 'interleave':
-        default = '3'
-        print(f"   {con.muted('Прошлый выбор:')} {con.accent('чередование')}")
-    elif previous_direction == 'oldest_first':
-        print(f"   {con.muted('Прошлый выбор:')} {con.accent('с начала')}")
-
-    while True:
-        choice = input(f"\n👉 Выбор (Enter = {default}): ").strip()
-        if not choice:
-            choice = default
-        if choice == '1':
-            return 'oldest_first'
-        if choice == '2':
-            return 'newest_first'
-        if choice == '3':
-            return 'interleave'
-        print(con.error("❌ Введите 1, 2 или 3"))
-
-
-def apply_direction(sorted_albums: List[Dict], direction: str,
-                    batch_size: int) -> List[Dict]:
-    if not sorted_albums:
-        return []
-
-    if direction == 'oldest_first':
-        return sorted_albums[:batch_size]
-
-    if direction == 'newest_first':
-        return list(reversed(sorted_albums))[:batch_size]
-
-    half = batch_size // 2
-    oldest = sorted_albums[:half]
-    newest = list(reversed(sorted_albums))[:half]
-    seen_ids = set()
-    result = []
-    for a in oldest + newest:
-        aid = a.get('id')
-        if aid and aid not in seen_ids:
-            seen_ids.add(aid)
-            result.append(a)
-    if len(result) < batch_size:
-        for a in sorted_albums:
-            aid = a.get('id')
-            if aid and aid not in seen_ids:
-                seen_ids.add(aid)
-                result.append(a)
-                if len(result) >= batch_size:
-                    break
-    return result[:batch_size]
-
-
-# ========== ФИЛЬТРАЦИЯ ==========
-
-def filter_tracks_loose(raw_tracks: List[Dict], album: Dict,
-                        artist_name: str) -> Tuple[List[Dict], int]:
-    target_norm = normalize_artist(artist_name)
-    result = []
-    short_skipped = 0
-
-    for t in raw_tracks:
-        info = extract_track_info(t, album)
-        if not info:
-            continue
-        if not is_long_enough(info):
-            short_skipped += 1
-            continue
-        track_artists = info.get('artists', [])
-        if not track_artists:
-            continue
-        if not any(normalize_artist(a) == target_norm for a in track_artists):
-            continue
-        result.append(info)
-
-    return result, short_skipped
-
-
-# ========== РАБОТА С ПЛЕЙЛИСТОМ ==========
-
-def find_existing_playlist(reader, playlist_name: str) -> Optional[Dict]:
-    playlists = reader.get_user_playlists(force_refresh=False, owned_only=True)
-    for p in playlists:
-        if p.get('name', '') == playlist_name:
-            return p
-    return None
-
-
-def get_playlist_track_ids(reader, playlist_id: str) -> Set[str]:
-    try:
-        tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False)
-    except Exception:
-        return set()
-    return {t.get('track_id') for t in tracks if t.get('track_id')}
-
-
-def add_tracks_to_playlist(reader, playlist_id: str, tracks: List[Dict]) -> int:
-    existing_ids = get_playlist_track_ids(reader, playlist_id)
-    new_tracks = [t for t in tracks if t.get('track_id') and t['track_id'] not in existing_ids]
-    skipped = len(tracks) - len(new_tracks)
-    if skipped:
-        print(con.muted(f"   (пропущено уже в плейлисте: {skipped})"))
-
-    if not new_tracks:
-        print(con.warn("⚠️ Все треки уже в плейлисте."))
-        return 0
-
-    uris = [f"spotify:track:{t['track_id']}" for t in new_tracks]
-    print(f"\n{con.header('📤 Добавление')} {len(uris)} треков в плейлист...")
-    total_chunks = (len(uris) + CHUNK_SIZE - 1) // CHUNK_SIZE
-    pb = ProgressBar(len(uris),
-                     prefix=f'➕ Добавление ({total_chunks} чанков)',
-                     suffix='треков')
-
-    added = 0
-    try:
-        for i in range(0, len(uris), CHUNK_SIZE):
-            chunk = uris[i:i + CHUNK_SIZE]
-            reader.sp.playlist_add_items(playlist_id, chunk)
-            reader.api_calls += 1
-            pb.update(i + len(chunk))
-            added += len(chunk)
-            if i + CHUNK_SIZE < len(uris):
-                time.sleep(PAUSE_BETWEEN_CHUNKS)
-        pb.finish(con.ok(f"✅ Добавлено {added} треков"))
-        return added
-    except Exception as e:
-        pb.finish(con.error("❌ Ошибка"))
-        print(con.error(f"❌ {e}"))
-        return added
-
-
-def prompt_for_playlist_id(reader, playlist_name: str) -> Optional[str]:
-    print(f"\n{con.header('📝 Создайте в Spotify пустой плейлист:')}")
-    print(f"   ⤷ {con.accent(playlist_name)}")
-    print(f"   Затем скопируйте ссылку на него и вставьте сюда.\n")
-
-    while True:
-        user_input = input("🔗 Ссылка/ID плейлиста (или 'e' для отмены): ").strip()
-        if user_input.lower() in ['exit', 'quit', 'q', 'e']:
-            return None
-        if not user_input:
-            continue
-
-        playlist_id = parse_playlist_url(user_input)
-        if not playlist_id:
-            print(con.warn("⚠️  Не похоже на ссылку плейлиста. Попробуйте снова."))
-            continue
-
-        try:
-            playlist = reader.sp.playlist(playlist_id)
-            reader.api_calls += 1
-            actual_name = playlist.get('name', '')
-            print(f"{con.ok('✅ Найден плейлист:')} {actual_name}")
-
-            if actual_name.strip() != playlist_name.strip():
-                print(con.warn("⚠️  Название не совпадает с ожидаемым:"))
-                print(con.muted(f"     ожидалось:  {playlist_name}"))
-                print(con.muted(f"     фактически: {actual_name}"))
-                if input("   Это тот плейлист? (y/n): ").strip().lower() not in ['y', 'yes']:
-                    continue
-
-            return playlist_id
-        except Exception as e:
-            print(con.error(f"❌ Не удалось получить плейлист: {e}"))
-
-
-def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict]):
-    if not tracks:
-        print(con.warn("⚠️ Нет треков для плейлиста."))
-        return
-
-    playlist_name = f"{artist_name} — Classical Discover"
-    existing = find_existing_playlist(reader, playlist_name)
-
-    if existing:
-        print()
-        print(con.warn(f"⚠️  Плейлист '{playlist_name}' уже существует."))
-        print("   [1] Дополнить (добавить новые треки в конец)")
-        print("   [2] Заменить (очистить и заполнить заново)")
-        print("   [3] Отменить")
-
-        action = input("\n👉 Выбор (Enter = 1): ").strip()
-        if not action:
-            action = '1'
-
-        if action == '3':
-            return
-        if action == '2':
-            spinner = Spinner("Получение текущего состояния...")
-            spinner.start()
-            current = reader.get_playlist_tracks(existing['id'], force_refresh=True)
-            spinner.stop()
-            if current:
-                uris = [f"spotify:track:{t['track_id']}" for t in current if t.get('track_id')]
-                print(f"   Удаление {len(uris)} существующих треков...")
-                for i in range(0, len(uris), CHUNK_SIZE):
-                    chunk = uris[i:i + CHUNK_SIZE]
-                    try:
-                        reader.sp.playlist_remove_all_occurrences_of_items(existing['id'], chunk)
-                        reader.api_calls += 1
-                    except Exception as e:
-                        print(con.error(f"⚠️ Ошибка удаления: {e}"))
-                        return
-                    if i + CHUNK_SIZE < len(uris):
-                        time.sleep(PAUSE_BETWEEN_CHUNKS)
-
-        add_tracks_to_playlist(reader, existing['id'], tracks)
-        playlist_id = existing['id']
-    else:
-        # Не пробуем API (нет scope playlist-modify-private, всегда 403) —
-        # сразу просим ссылку на вручную созданный плейлист.
-        playlist_id = prompt_for_playlist_id(reader, playlist_name)
-        if not playlist_id:
-            print(con.muted("\n❌ Отменено (плейлист не указан)"))
-            return
-
-        existing_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=True)
-        if existing_tracks:
-            print(con.warn(f"\n⚠️  В плейлисте уже {len(existing_tracks)} треков."))
-            if input("Очистить его? (y/n): ").strip().lower() not in ['y', 'yes']:
-                return
-            uris = [f"spotify:track:{t['track_id']}" for t in existing_tracks if t.get('track_id')]
-            for i in range(0, len(uris), CHUNK_SIZE):
-                chunk = uris[i:i + CHUNK_SIZE]
-                try:
-                    reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
-                    reader.api_calls += 1
-                except Exception as e:
-                    print(con.error(f"⚠️ Ошибка удаления: {e}"))
-                    return
-                if i + CHUNK_SIZE < len(uris):
-                    time.sleep(PAUSE_BETWEEN_CHUNKS)
-        add_tracks_to_playlist(reader, playlist_id, tracks)
-
-    print()
-    print(con.success_banner(" ✅ ГОТОВО "))
-    print(f"   Плейлист: {playlist_name}")
-    print(f"   URL: {con.highlight(f'https://open.spotify.com/playlist/{playlist_id}')}")
+from artist_search import find_artist
+
+from classical_config import (
+    MAX_SESSION_API_CALLS,
+    DEFAULT_BATCH_SIZE,
+    MIN_TRACK_DURATION_MS,
+    truncate,
+    parse_album_release_year,
+    apply_direction,
+    filter_tracks_loose,
+    deduplicate_tracks,
+)
+from classical_storage import (
+    load_classical_progress,
+    save_classical_progress,
+    evaluate_albums_state,
+)
+from classical_playlist import create_or_update_playlist
+from classical_dialogs import (
+    ask_artist_role,
+    ask_batch_direction,
+    print_in_progress_list,
+    print_tracks_list,
+)
 
 
 # ========== ОБРАБОТКА ПАРТИИ ==========
@@ -771,7 +281,6 @@ def main():
             )
             print(f"   ✅ полностью прослушано с прошлого раза: {len(new_completed)}")
 
-    # Сортировка in_progress по году (иначе — порядок из set, рандом)
     in_progress.sort(key=lambda x: parse_album_release_year(x[0].get('release_date', '')))
 
     n_completed = len(completed_ids)
@@ -790,14 +299,7 @@ def main():
 
     mode = 'new'
     if in_progress:
-        print()
-        print(con.header(f"📌 В работе: {len(in_progress)} альбомов"))
-        print(con.muted("   Взяты в плейлист, но не все треки прослушаны:"))
-        for i, (album, listened, total) in enumerate(in_progress[:10], 1):
-            year = parse_album_release_year(album.get('release_date', ''))
-            print(f"   [{i:2}] {year} {truncate(album.get('name', '?'), 55)} ({listened}/{total})")
-        if len(in_progress) > 10:
-            print(con.muted(f"   ... и ещё {len(in_progress) - 10}"))
+        print_in_progress_list(in_progress)
 
         print()
         print(con.header("   Что делаем?"))
@@ -892,13 +394,7 @@ def main():
     print(f"   Ещё не брали:          {con.highlight(str(n_new))}")
 
     if collected:
-        print()
-        print(con.header(f"📋 НЕПРОСЛУШАННЫЕ ТРЕКИ (первые {min(20, len(collected))}):"))
-        for i, t in enumerate(collected[:20], 1):
-            name = truncate(t.get('name', ''), 70)
-            print(f"   [{i:2}] {name}")
-        if len(collected) > 20:
-            print(con.muted(f"   ... и ещё {len(collected) - 20}"))
+        print_tracks_list(collected, max_show=20)
 
         if input("\nСоздать/дополнить плейлист? (y/n): ").strip().lower() in ['y', 'yes']:
             create_or_update_playlist(reader, artist_name, collected)

@@ -3,15 +3,15 @@
 """
 bands_dialogs.py — меню и печать для bands_reminder.
 
-v2.3.2 (сессия 20): в build_args_interactive добавлено поле
-  normalize_json=False — иначе при запуске через main.py (интерактивное
-  меню) args.normalize_json падал с AttributeError. Поле есть в парсере
-  bands_reminder, но в ручном Namespace забыли.
+v2.4.0 (сессия 23): bundle group + solo.
+  - print_groups/print_priorities показывают '+N: имя, имя' в превью
+    (get_linked_summary из bands_config).
+  - build_args_interactive НЕ меняется: фильтры считаются по top-level,
+    сольники не участвуют в выборе (bundle = 1 слот в ротации).
 
-v2.3.0 (сессия 19): ask_single_decision() — ручной review синглов
-  при include_singles=True (y/n/a/s).
-
-v2.2.1: PRIORITY_LABELS вынесен на уровень модуля (p1–p7 + fallback).
+v2.3.2: normalize_json=False в build_args_interactive.
+v2.3.0: ask_single_decision (y/n/a/s).
+v2.2.1: PRIORITY_LABELS модульный.
 """
 
 import argparse
@@ -21,7 +21,8 @@ from utils import console_colors as cc
 
 from bands_config import (
     DEFAULT_MAX_ARTISTS,
-    get_artist_group, get_artist_priority, filter_artists,
+    get_artist_group, get_artist_priority, get_linked_summary,
+    filter_artists,
 )
 
 
@@ -35,10 +36,6 @@ def ask_single_decision(single_name, track_names):
     """
     Ручной review сингла при include_singles=True.
     Возвращает: 'y' | 'n' | 'a' | 's'
-      y — взять в этот раз (не кэшировать)
-      n — пропустить в этот раз (не кэшировать)
-      a — взять всегда (кэш: single_manual='include')
-      s — пропускать всегда (кэш: skip_reason='сингл (manual skip)')
     Без TTY — 'n'.
     """
     if not sys.stdin.isatty():
@@ -113,13 +110,25 @@ def _ask_priorities(p_counts):
         return chosen
 
 
+def _format_artist_preview(entry, max_len=60):
+    """
+    v2.4.0: имя + '(linked_summary)' если есть.
+    Пример: 'Pulp (+1: Jarvis Cocker)'.
+    """
+    name = entry.get('name') or entry.get('id') or entry.get('url') or '?'
+    summary = get_linked_summary(entry)
+    if summary:
+        return f"{name} ({summary})"[:max_len]
+    return name[:max_len]
+
+
 def print_groups(all_artists):
     by_group = {}
     for a in all_artists:
         if not a.get('enabled', True):
             continue
         g = get_artist_group(a)
-        by_group.setdefault(g, []).append(a.get('name') or a.get('url', '?')[:60])
+        by_group.setdefault(g, []).append(_format_artist_preview(a))
     if not by_group:
         print(cc.c_error("❌ Нет включённых артистов."))
         return
@@ -141,7 +150,7 @@ def print_priorities(all_artists):
         if not a.get('enabled', True):
             continue
         p = get_artist_priority(a)
-        by_prio.setdefault(p, []).append(a.get('name') or a.get('url', '?')[:60])
+        by_prio.setdefault(p, []).append(_format_artist_preview(a))
     if not by_prio:
         print(cc.c_error("❌ Нет включённых артистов."))
         return

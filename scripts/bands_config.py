@@ -3,24 +3,31 @@
 """
 bands_config.py — конфиг и чистые утилиты для bands_reminder.
 
-v2.3.2 (сессия 20): dump_bands_json() — сохранение data/bands_to_listen.json
-  в «плоском» виде (каждый артист — одной строкой). Заменяет json.dump(indent=2)
-  в bands_reminder, чтобы ручные правки пользователя не разваливались
-  на многострочный вид при авторезолве имён.
+v2.4.1 (сессия 23): канонический порядок полей в dump_bands_json + multi-line
+  linked.
+  - Top-level порядок: name, enabled, group, priority, include_singles,
+    url, id, linked.
+  - Linked порядок:    name, enabled, include_singles, url, id.
+  - Нет linked → одна строка на артиста.
+  - Есть linked → "linked": [ в конце базовой строки, каждый сольник
+    на своей строке (indent 6), последний "]} }," или "]} }" (последний
+    артист без запятой).
+  - linked: [] трактуется как «нет linked» — выпиливается.
 
-v2.3.0 (сессия 19): поддержка флага include_singles.
-  - get_artist_include_singles(artist_entry) -> bool
-  - is_low_priority_album(..., include_singles=False, force_include=False)
-    При include_singles=True пропускается проверка №1 (album_type='single').
-    Проверка №5 (len<=1) остаётся — 1-трековые не берём (вариант B).
-    force_include=True — ручное решение 'взять', пропускает все проверки.
+v2.4.0: bundle group + solo (linked) + url→id.
+  - extract_artist_id принимает и URL, и голый ID (22 base62).
+  - get_artist_id(entry): id из entry['id'] или entry['url'].
+  - get_artist_linked(entry): enabled linked-сольники.
+  - resolve_include_singles(parent, solo): solo override / parent.
+  - migrate_urls_to_ids(cfg): url→id, у linked тоже.
+  - get_linked_summary(entry): '+2: Jarvis Cocker, Alex Turner'.
 
-v1.1 (сессия 16, шаг 5): категоризация артистов (get_artist_group /
-get_artist_priority / parse_csv_* / filter_artists) перенесена сюда,
-чтобы избежать циклического импорта reminder ↔ dialogs.
+v2.3.2: dump_bands_json() — плоский вид.
+v2.3.0: include_singles + is_low_priority_album.
+v1.1: категоризация, parse_csv_*, filter_artists.
 
 ⚠️ Константы, регексы и порядок в is_low_priority_album — не менять
-   без причины (см. саммари §12).
+   без причины (см. саммари §8).
 """
 
 import json
@@ -74,11 +81,102 @@ SQL_ALBUMS_FOR_ARTIST = """
 """
 
 
+# ---------- канонический порядок полей (v2.4.1) ----------
+
+_TOP_KEY_ORDER = [
+    'name', 'enabled', 'group', 'priority',
+    'include_singles', 'url', 'id', 'linked',
+]
+_SOLO_KEY_ORDER = [
+    'name', 'enabled', 'include_singles', 'url', 'id',
+]
+
+
 # ---------- утилиты ----------
 
 def extract_artist_id(url):
-    m = re.search(r'artist/([A-Za-z0-9]+)', url or '')
-    return m.group(1) if m else None
+    """v2.4.0: принимает URL (artist/xxx) или голый ID (22 base62)."""
+    if not url:
+        return None
+    s = url.strip()
+    m = re.search(r'artist/([A-Za-z0-9]+)', s)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r'[A-Za-z0-9]{22}', s):
+        return s
+    return None
+
+
+def get_artist_id(entry):
+    """v2.4.0: artist_id из entry['id'] или entry['url']. None если нет."""
+    if not isinstance(entry, dict):
+        return None
+    aid = entry.get('id')
+    if aid:
+        return aid
+    return extract_artist_id(entry.get('url', ''))
+
+
+def get_artist_linked(entry):
+    """v2.4.0: список enabled linked-сольников (dict'ов) из entry['linked']."""
+    result = []
+    for solo in (entry.get('linked') or []):
+        if not isinstance(solo, dict):
+            continue
+        if not solo.get('enabled', True):
+            continue
+        result.append(solo)
+    return result
+
+
+def resolve_include_singles(parent, linked=None):
+    """
+    v2.4.0: include_singles для solo — solo override, иначе parent.
+    """
+    if isinstance(linked, dict) and 'include_singles' in linked:
+        return bool(linked['include_singles'])
+    return bool(parent.get('include_singles', False))
+
+
+def get_linked_summary(entry):
+    """v2.4.0: '+2: Jarvis Cocker, Alex Turner' для preview, None если пусто."""
+    linked = get_artist_linked(entry)
+    if not linked:
+        return None
+    names = [s.get('name') or '?' for s in linked]
+    return f"+{len(linked)}: {', '.join(names)}"
+
+
+def migrate_urls_to_ids(cfg):
+    """
+    v2.4.0: url → id (удаляет url), у linked тоже.
+    Идемпотентно. Возвращает (count_migrated, list_errors).
+    Пустые disabled заготовки (url пуст, enabled=False) — пропускаются молча.
+    """
+    migrated = 0
+    errors = []
+
+    def _migrate_one(obj, label):
+        nonlocal migrated
+        if not isinstance(obj, dict):
+            return
+        aid = get_artist_id(obj)
+        if not aid:
+            if obj.get('enabled', True):
+                errors.append(f'{label}: нет url/id')
+            return
+        if 'url' in obj:
+            del obj['url']
+        obj['id'] = aid
+        migrated += 1
+
+    for i, a in enumerate(cfg.get('artists', [])):
+        label = a.get('name') or f'artist[{i}]'
+        _migrate_one(a, label)
+        for j, solo in enumerate(a.get('linked') or []):
+            _migrate_one(solo, f'{label}.linked[{j}]')
+
+    return migrated, errors
 
 
 def normalize(s):
@@ -252,30 +350,70 @@ def filter_artists(all_artists, groups=None, priorities=None,
     return result, total_enabled, truncated
 
 
-# ---------- сохранение JSON (v2.3.2) ----------
+# ---------- сохранение JSON (v2.4.1) ----------
+
+def _ordered_dict(obj, key_order):
+    """Return dict with canonical key order; extras appended in original order."""
+    if not isinstance(obj, dict):
+        return obj
+    result = {}
+    for k in key_order:
+        if k in obj:
+            result[k] = obj[k]
+    for k, v in obj.items():
+        if k not in result:
+            result[k] = v
+    return result
+
+
+def _format_one_line(obj, key_order):
+    """Сериализует obj в каноническом порядке, БЕЗ внешних { }."""
+    ordered = _ordered_dict(obj, key_order)
+    s = json.dumps(ordered, ensure_ascii=False, separators=(', ', ': '))
+    return s[1:-1]  # strip outer { }
+
 
 def dump_bands_json(cfg, path):
     """
-    Сохраняет bands_to_listen.json в «плоском» виде:
-      - корень (playlist_id, artists) — с отступом 2,
-      - каждый артист — в одну строку: { "url": "...", "name": "...", ... }
+    v2.4.1: канонический порядок полей + multi-line linked.
 
-    Заменяет json.dump(indent=2) для этого файла, чтобы ручные правки
-    пользователя не разваливались на многострочный вид при авторезолве имён.
-
-    Порядок ключей внутри артиста сохраняется как в dict (Python 3.7+),
-    что соответствует порядку в исходном файле.
+    Формат:
+      - Корень: playlist_id + artists, отступ 2.
+      - Top-level артист: одна строка. Поля в порядке
+        name, enabled, group, priority, include_singles, url, id, linked.
+      - Если linked непустой → массив разворачивается:
+          "linked": [
+              { solo }] },   ← последний сольник, закрывает array+artist
+      - Каждый solo: name, enabled, include_singles, url, id.
+      - linked: [] — трактуется как «нет linked» (не печатается).
     """
     lines = ['{']
-    lines.append(f'  "playlist_id": '
-                 f'{json.dumps(cfg.get("playlist_id", ""), ensure_ascii=False)},')
+    lines.append(
+        f'  "playlist_id": '
+        f'{json.dumps(cfg.get("playlist_id", ""), ensure_ascii=False)},'
+    )
     lines.append('  "artists": [')
     artists = cfg.get('artists', [])
     for i, a in enumerate(artists):
-        comma = ',' if i < len(artists) - 1 else ''
-        inner = json.dumps(a, ensure_ascii=False, separators=(', ', ': '))
-        inner = inner[1:-1]  # снять внешние { }
-        lines.append(f'    {{ {inner} }}{comma}')
+        last_artist = (i == len(artists) - 1)
+        linked = a.get('linked') if isinstance(a, dict) else None
+
+        if linked:
+            base = {k: v for k, v in a.items() if k != 'linked'}
+            base_inner = _format_one_line(base, _TOP_KEY_ORDER)
+            lines.append(f'    {{ {base_inner}, "linked": [')
+            for j, solo in enumerate(linked):
+                solo_inner = _format_one_line(solo, _SOLO_KEY_ORDER)
+                if j < len(linked) - 1:
+                    lines.append(f'      {{ {solo_inner} }},')
+                else:
+                    ending = '}' if last_artist else '},'
+                    lines.append(f'      {{ {solo_inner} }}] {ending}')
+        else:
+            inner = _format_one_line(a, _TOP_KEY_ORDER)
+            comma = '' if last_artist else ','
+            lines.append(f'    {{ {inner} }}{comma}')
+
     lines.append('  ]')
     lines.append('}')
     with open(path, 'w', encoding='utf-8') as f:
