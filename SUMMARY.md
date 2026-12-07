@@ -1,44 +1,7 @@
-# Анализ SUMMARY.md v3.20 → v3.21
+# 📋 САММАРИ ПРОЕКТА Spotify Playlist Reader — v3.22
 
-## Что устарело с момента v3.20
-
-### 1. **БД обновлена** — колонка `release_year`
-- §16 «Дообогатить БД годом релиза» — **закрыто**. Теперь задача «использовать в коде».
-- §14 — ссылки на release_year нет.
-- §17 — приоритет «Дообогатить БД» устарел.
-- §13.1 — не запрашиваются файлы для работы с release_year.
-
-### 2. **Git инициализирован** (2026-12-06)
-- §15 «`.bak` + `diff` (git нет)» — **устарело**. Git теперь есть.
-- §9 «НЕ забывать `rm __pycache__` при замене `.py`» — можно заменить на «`PYTHONDONTWRITEBYTECODE=1` или `python3 -B`».
-- §10 — уроки про stale `.pyc` остаются валидными, но контекст изменился.
-- `.bak` файлы — теперь в `.gitignore`, не в git. Нет смысла упоминать про `.bak`.
-
-### 3. **README.md и CHANGELOG.md созданы**
-- §2 — не упомянуты.
-- §13 — не запрашиваются.
-
-### 4. **API и задачи устарели**
-- §0 «API: ~589/500 (118%)» — на 2026-12-06 давно сбросился.
-- §0 «Следующая задача — Bands LIVE P5» — устарело.
-- §17 — приоритеты съехали.
-
-### 5. **Мелочи**
-- §2.5 Utils — нет `utils/playlist_cache.py` (v?), `utils/console_colors.py` версия указана неточно.
-- §9 — нет блока про секреты (`.env`, `.spotify_cache`).
-- §14 — мёртвая запись в кэше (`arctic monkeys||why'd...` с апострофами) — можно почистить или пометить.
-- §16 «Авто-фильтр промо-синглов» — не упомянут в §17, но остаётся в банке.
-- §11 «Шаблон рефакторинга» — можно уточнить, что `_flow.py` — паттерн для трёх модулей (bands, discover, classical).
-
----
-
-## Полный обновлённый файл — `SUMMARY.md` v3.21
-
-```markdown
-# 📋 САММАРИ ПРОЕКТА Spotify Playlist Reader — v3.21
-
-**Дата обновления:** 2026-12-06 (сессия 26: git + README + CHANGELOG + release_year в БД)
-**Заменяет:** v3.20 от 2026-11-30
+**Дата обновления:** 2026-12-07 (сессия 26 закрыта: release_year в коде + git-инфраструктура)
+**Заменяет:** v3.21 от 2026-12-06
 
 > 🆕 **Для нового чата:** в саммари **нет полного кода**. **Запроси у пользователя** файлы по выбранной задаче — см. §13. Формат запроса: «вставь файл(ы) целиком».
 
@@ -51,21 +14,32 @@
 ### Инфраструктура
 - **Git инициализирован** (2026-12-06). Репозиторий:
   `https://github.com/Becarefulangry/spotify_playlist_reader` (private).
+- **История коммитов:**
+  - `88cfa20` — `feat: release_year из БД в matched (v2.4.2/v1.1)`.
+  - `1f26dde` — `feat: release_year из БД в cand/matched (CHANGELOG)`.
+  - `aecf78f` — `docs: update README, CHANGELOG, SUMMARY (v3.21)`.
 - **`.gitignore`** — исключены: `.env`, `.spotify_cache`, `venv/`, `__pycache__`, `cache/`, `*.bak`, `Summary/`.
-- **`README.md`** — обзор проекта для «входа» (~155 строк).
-- **`CHANGELOG.md`** — история версий `v3.1 → v3.20` + `[DB schema]`.
-- **`SUMMARY.md`** — этот файл (v3.21).
+- **`README.md`, `CHANGELOG.md`, `SUMMARY.md`, `requirements.txt`, `.env.example`** — в git.
+- **Git-пейджер:** `git config --global core.pager cat` (чтобы `less` не залипал в терминале).
 - **`requirements.txt`** — минимальный состав: `spotipy`, `psycopg2-binary`, `python-dotenv`, `requests`.
 
 ### БД
 - Таблица `scrobbles` расширена: `id, artist, album, track, play_date, release_year`.
-- Задача «Дообогатить БД годом релиза» — **закрыта**.
+- **`release_year` заполнено на 0.4%** (2089 / 500849). Заполнение — отдельная задача,
+  идёт параллельно в другом чате (MusicBrainz → Deezer → Discogs → Spotify).
+- **Возврат к `_collapse_album_versions` с `album_type`** — **январь 2027**
+  (нужны данные в БД + новая колонка `album_type`).
 
-### Bands (без изменений с v3.20)
-- `bands_config.py` v2.4.1, `bands_flow.py` v1.0, `bands_reminder.py` v2.6.0,
-  `bands_dialogs.py` v2.4.0, `bands_spotify.py` v2.3.0.
-- JSON: 98 enabled / 101 записей. ⚠️ Arctic Monkeys потерял `include_singles` + `linked` — уточнить (§14).
-- Кэш: **1392–1393 записи** `album_lookup.json`.
+### Bands
+- `bands_config.py` **v2.4.2** — SQL получает `MAX(release_year)`.
+- `bands_db.py` **v1.1** — `release_year` в `cand`.
+- `bands_flow.py` **v1.1** — `db_release_year` в `matched`. `_collapse_album_versions`
+  **не использует** `release_year` — обоснование в docstring.
+- `bands_reminder.py` v2.6.0, `bands_dialogs.py` v2.4.0, `bands_spotify.py` v2.3.0.
+- JSON: **121 enabled / 125 записей** (было 98/101 — пользователь добавил много артистов).
+  ⚠️ Arctic Monkeys `include_singles: false` — **намеренно** (решение пользователя).
+  `linked` восстановлен (Alex Turner, Miles Kane, The Last Shadow Puppets).
+- Кэш: **1662 записи** `album_lookup.json` (было 1392–1393).
 
 ### Discover / Classical
 - `discover_flow.py` v1.0, `discover_artist.py` v4.0, `discover_playlist.py` v3.9.
@@ -76,46 +50,46 @@
 - `input_helpers.py` v1.2 — `_MULTI_CHOICE_PROMPT`.
 
 ### API / Плейлисты
-- API: **неизвестно на 2026-12-06** — давно сбросился после v3.20. Перед LIVE — проверить.
+- API: **45/500 (9%)** на 2026-12-07 после dry-run P1 — сброшен после v3.20.
 - Плейлисты: Bands (141), Karajan (69), Rachmaninoff (138), Suede (56), Kaidi Tatham (8).
 
-**🎯 Следующая активная задача — использовать `release_year` в коде.**
+**🎯 Следующая активная задача — Bands LIVE P5** (отложен, сегодня не делаем).
 
 **Порядок для нового чата:**
-1. **Запросить 4 файла** (§13.1): `bands_db.py`, `bands_flow.py` (v1.0), `bands_config.py` (v2.4.1), `data/bands_to_listen.json`.
-2. **Прочитать §11** (bundle / collapse / рефакторинг) + §16 (release_year).
-3. **cached-прогон** (dry-run) → проверить, что ничего не сломалось.
-4. **Реализовать `release_year` в `_collapse_album_versions`** (§16).
+1. **Запросить 5 файлов** (§13.1): `bands_flow.py` (v1.1), `bands_reminder.py` (v2.6.0),
+   `bands_config.py` (v2.4.2), `bands_dialogs.py` (v2.4.0), `data/bands_to_listen.json`.
+2. **Прочитать §11** (bundle / collapse / рефакторинг).
+3. **cached-прогон P5** → сверить → LIVE.
 
-**Банк идей:** Bands LIVE P5 (отложен, API сброшен), авто-фильтр промо-синглов.
+**Банк идей:**
+- **Заполнить БД `release_year`** — идёт параллельно, **январь 2027**.
+- **`_collapse_album_versions` с `album_type`** — **январь 2027** (нужны данные).
+- **Авто-фильтр промо-синглов** — отложено.
 
 ---
 
 ## 1. Что сделано в сессии 26
 
-### 1.1. Git инициализирован — закрыт
+### 1.1. Git-инфраструктура — закрыт
 
 **Цель:** перевести проект на версионный контроль.
 
 **Сделано:**
 - `git init`, `.gitignore` с секретами.
-- Первый коммит (`initial commit`).
 - `git remote add origin https://github.com/Becarefulangry/spotify_playlist_reader.git` (private).
 - **`.gitignore`** исключает: `.env`, `.spotify_cache`, `venv/`, `__pycache__`,
   `cache/`, `*.bak`, `*.bak.*`, `Summary/`, `*.pyc`, `*.log`, `.vscode/`, `.idea/`.
 - **В git попали:** `README.md`, `CHANGELOG.md`, `SUMMARY.md`, `.env.example`,
   `.gitignore`, `requirements.txt`, `main.py`, `scripts/*.py`, `core/`, `utils/`,
   `data/bands_to_listen.json`.
-
-**⚠️ Важно:**
-- **`.spotify_cache`** был в первом коммите (ошибка) — **удалён** `git rm --cached`,
-  файл остался на диске, но больше не отслеживается.
-- `.bak` файлы — в `.gitignore`, не в git. Локально их можно удалить.
-- `cache/` целиком в `.gitignore` — кэш накапливается только локально.
+- **`.spotify_cache`** был в первом коммите (ошибка) — **удалён** `git rm --cached`.
+  Файл остался на диске, но больше не отслеживается. ⚠️ В **истории коммита** он
+  остаётся. Репозиторий **private**, риск минимальный. Если станет публичным —
+  пересоздать репозиторий.
+- **Git-пейджер:** `git config --global core.pager cat`. `less` залипал в терминале
+  после `git log` / `git show` без `--no-pager`. Теперь просто листается.
 
 ### 1.2. `README.md` — закрыт
-
-**Цель:** обзор проекта для «входа» (человек или новый чат).
 
 **Содержит (~155 строк):**
 - Что умеет (три направления: Bands, Discover, Classical + utils).
@@ -126,43 +100,56 @@
 - API-бюджет (визуальный `DAILY_SOFT_LIMIT=500` vs реальное скользящее окно 3–4 ч, ~600–800).
 - Секреты (`.env`, `.spotify_cache` — никогда в git).
 - Ссылки на `SUMMARY.md` и `CHANGELOG.md`.
-- Статус проекта.
 
 ### 1.3. `CHANGELOG.md` — закрыт
 
-**Цель:** история версий для «через полгода вспомнить, что было».
-
 **Содержит:**
-- Заголовок + `[DB schema]` (2026-12-06) — release_year.
+- `[DB schema]` (2026-12-06) — release_year.
+- `[v3.21]` (2026-12-07) — release_year в коде (инфраструктура).
 - Полная хронология `v3.20 → v3.1` + архив «До v3.1».
 - Сводка «Эволюция проекта» в начале (6 фаз).
 - Соглашение о версиях: `vX.Y.Z` — **внутренняя** версия модуля, не git-тег.
 
-### 1.4. БД: `release_year` — закрыт
+### 1.4. `release_year` в БД — закрыт (сессия 26, ранее)
 
-**Проблема:** в PostgreSQL не было года релиза. Сейчас год берётся из Spotify API —
-требует запроса, кэшируется в `artist_albums`, не работает для `bands_reminder`.
-
-**Решение:** добавлена колонка `release_year` в `public.scrobbles`.
+Добавлена колонка `release_year` в `public.scrobbles`.
 Схема: `id, artist, album, track, play_date, release_year`.
+Заполнено на **0.4%** (2089 / 500849).
 
-**Следующий шаг (§16):** использовать `release_year` в коде — например,
-для точного схлопывания версий в `_collapse_album_versions` (сейчас по
-`normalize(album)` склеивает `Album` и `Album (Live)` — с годом можно
-различать live-версии по году).
+### 1.5. `release_year` в коде — закрыт (сессия 26, инфраструктура)
 
-### 1.5. Recap сессии 25
+**Сделано:**
+- `bands_config.py` **v2.4.2** — SQL `SQL_ALBUMS_FOR_ARTIST` получает
+  `MAX(release_year) AS release_year`.
+- `bands_db.py` **v1.1** — `query_db_for_artist` кладёт `release_year`
+  в `cand` (int или None).
+- `bands_flow.py` **v1.1** — `process_artist` кладёт `db_release_year`
+  в `result['matched']`.
+- **`_collapse_album_versions` НЕ использует** `release_year` — обоснование
+  в docstring: `normalize()` убирает любые скобки, без `album_type` в БД
+  нельзя отличить remaster от live по году. Разделение по году сломает
+  работающий фикс v2.5.1 (`Album` 1987 + `Album (Remaster)` 2018 = одна
+  работа, схлопнуть; `Album` 1987 + `Album (Live)` 2020 = разные, не схлопывать).
+
+**Проверено:**
+- Dry-run P1: `matched['db_release_year'] = None` у Miles Kane
+  `First Of My Kind EP` (в БД не заполнено). Цепочка работает, ошибок нет.
+- Кэш не инвалидируется (`release_year` не влияет на ключ).
+
+**Возврат к `_collapse_album_versions` с `album_type` — январь 2027.**
+
+### 1.6. Recap сессии 25
 
 - B: `find_artist` → `artist_search.py` (общий для discover и classical).
 - A: `refresh_discover_results` + `handle_all_processed` → `discover_flow.py`.
 - `discover_artist.py` v4.0 (тонкая точка входа).
 
-### 1.6. Recap сессии 24
+### 1.7. Recap сессии 24
 
 - Fix: `_collapse_album_versions` (v2.5.1, MAX(`last_play`)).
 - Рефакторинг `bands_reminder.py` v2.5.1 → v2.6.0 (`bands_flow.py`).
 
-### 1.7. Recap сессии 23
+### 1.8. Recap сессии 23
 
 - Bundle = 1 слот (v2.5.0).
 - URL→id + canonical order + multi-line linked (`dump_bands_json` v2.4.1).
@@ -178,12 +165,12 @@
 
 | Файл | Версия | Что содержит |
 |---|---|---|
-| `bands_config.py` | v2.4.1 | пути, лимиты, регексы, `extract_artist_id` (URL или 22 base62), `get_artist_id`, `get_artist_linked`, `resolve_include_singles`, `get_linked_summary`, `migrate_urls_to_ids`, `normalize`, `album_matches`, `is_low_priority_album`, `get_artist_group/priority/include_singles`, `filter_artists`, `_ordered_dict`, `_format_one_line`, `dump_bands_json` |
-| `bands_db.py` | — | `query_db_for_artist` (SQL) |
+| `bands_config.py` | **v2.4.2** | пути, лимиты, регексы, `extract_artist_id` (URL или 22 base62), `get_artist_id`, `get_artist_linked`, `resolve_include_singles`, `get_linked_summary`, `migrate_urls_to_ids`, `normalize`, `album_matches`, `is_low_priority_album`, `get_artist_group/priority/include_singles`, `filter_artists`, `_ordered_dict`, `_format_one_line`, `dump_bands_json`, `SQL_ALBUMS_FOR_ARTIST` (с `MAX(release_year)`) |
+| `bands_db.py` | **v1.1** | `query_db_for_artist` (SQL, `release_year` в `cand`) |
 | `bands_cache.py` | — | `album_lookup.json`: `load/save/clear`, `make_cache_key`, `cache_lookup/store_skip/store_no_match/store_match` |
 | `bands_spotify.py` | v2.3.0 | `_api_tick/reset`, `_format_api_line`, `_call_with_429_retry` (fast-fail 429 > 300с), `find_album_on_spotify(include_singles)`, `get_track_info`, `update_playlist_description` |
 | `bands_dialogs.py` | v2.4.0 | `PRIORITY_LABELS`, `ask_single_decision` (y/n/a/s), `_ask_int`, `_ask_priorities`, `_format_artist_preview`, `print_groups/priorities`, `build_args_interactive` |
-| `bands_flow.py` | v1.0 | `_collect_bundle_artists`, `_collapse_album_versions`, `process_artist`, `_apply_names` |
+| `bands_flow.py` | **v1.1** | `_collect_bundle_artists`, `_collapse_album_versions`, `process_artist` (`db_release_year` в `matched`), `_apply_names` |
 | `bands_reminder.py` | v2.6.0 | `main()`, `save_last_run`, `_entry_label`, `_print_matched`. Импортирует из `bands_flow`. |
 
 **Точка входа:** `scripts/bands_reminder.py` (`main()`).
@@ -231,11 +218,11 @@
 - `artist_utils.py` v3.3, `artist_cache.py` v3.3, `db_cache.py`,
   `progress_bar.py`, `spotify_client.py`, `playlist_cache.py` — не трогать.
 
-### 2.6. Инфраструктура (корень)
+### 2.6. Инфраструктура (корень, git)
 
 - `README.md` — обзор проекта (~155 строк).
-- `CHANGELOG.md` — история версий (`v3.1 → v3.20` + `[DB schema]`).
-- `SUMMARY.md` — этот файл (v3.21).
+- `CHANGELOG.md` — история версий (`v3.1 → v3.21` + `[DB schema]`).
+- `SUMMARY.md` — этот файл (v3.22).
 - `.gitignore` — секреты, `cache/`, `*.bak`, `Summary/`, `__pycache__`.
 - `.env.example` — шаблон ключей.
 - `requirements.txt` — `spotipy`, `psycopg2-binary`, `python-dotenv`, `requests`.
@@ -243,17 +230,18 @@
 
 ---
 
-## 3. Bands: логика `process_artist` (v2.6.0, в `bands_flow.py`)
-
-См. v3.19 §3. Не изменилось.
+## 3. Bands: логика `process_artist` (v2.6.0 + v1.1, в `bands_flow.py`)
 
 **Шаги:**
 1. `_collect_bundle_artists` — parent + enabled linked.
-2. `query_db_for_artist` для каждого → `all_candidates`.
-3. `_collapse_album_versions` — группировка по `(artist_id, normalize(album))`, MAX(`last_play`).
+2. `query_db_for_artist` для каждого → `all_candidates` (с `release_year`).
+3. `_collapse_album_versions` — группировка по `(artist_id, normalize(album))`,
+   MAX(`last_play`). **Не использует `release_year`** (см. §1.5).
 4. Сортировка по `(last_play, album) ASC`.
 5. Цикл до первого matched (кэш / свежий поиск / синглы / is_low_priority / return).
 6. Конец — `status='no_spotify_match'`.
+
+**Matched** получает `db_release_year` (int или None).
 
 ---
 
@@ -261,11 +249,16 @@
 
 См. v3.19 §4.
 
+**`release_year` в `_collapse_album_versions`** — **отложено до января 2027**.
+Нужна колонка `album_type` в `scrobbles` (studio / live / remaster / compilation).
+С `album_type` можно отличить `Album` (studio) + `Album (Remaster)` (studio) —
+схлопнуть, от `Album` (studio) + `Album (Live)` (live) — не схлопывать.
+
 ---
 
 ## 5. Кэш `album_lookup.json`
 
-**1392–1393 записи.** `version=1`.
+**1662 записи.** `version=1`. (Было 1392–1393 в v3.20 — пользователь добавил артистов.)
 
 **Список `skip_reason`:** `'сингл (album_type)'`, `'live-альбом'`, `'саундтрек'`,
 `'демо/ауттейки'`, `'все треки ремиксы'`, `'сингл'`, `'сингл (manual skip)'`,
@@ -279,15 +272,17 @@
 
 ## 6. `data/bands_to_listen.json`
 
-**98 enabled / 101 записей.**
+**121 enabled / 125 записей.** (Было 98/101 в v3.20 — пользователь добавил артистов.)
 
 **Формат после v2.4.1:** canonical order + multi-line linked.
 
 **Схема top-level:** `{name, enabled, group, priority, include_singles, url, id, linked}`.
 **Схема linked:** `{name, enabled, include_singles, url, id}`.
 
-**⚠️ Изменение в JSON (сессия 24):** у Arctic Monkeys **`include_singles` отсутствует**
-и **`linked` пустой**. Уточнить (§14).
+**Arctic Monkeys:** `include_singles: false` — **намеренное решение пользователя**
+(не баг, не восстанавливать). `linked` восстановлен (Alex Turner, Miles Kane,
+The Last Shadow Puppets). Dry-run P1 → `First Of My Kind EP` от Miles Kane
+(следствие смены флага, ожидаемо).
 
 **2 бага данных:** St. Vincent (P8, URL в `name`), The White Stripes (P8 дубль).
 
@@ -295,8 +290,7 @@
 
 ## 7. API-бюджет
 
-**На 2026-12-06 — неизвестно.** После v3.20 (было 589/500) прошло больше недели,
-скорее всего сбросился. Перед LIVE — проверить.
+**45/500 (9%)** на 2026-12-07 после dry-run P1. Сбросился после v3.20 (было 589/500).
 
 **Правило:** ~350/500 в день.
 
@@ -314,7 +308,8 @@
 | `Suede — Discover Artist` | 56 | discover |
 | `Kaidi Tatham — Discover Artist` | 8 | discover |
 
-**Следующий LIVE P5** — перезапишет Bands (7 артистов, ~64 трека). Отложен.
+**Следующий LIVE P5** — перезапишет Bands (7 артистов, ~64 трека). **Отложен**
+(сегодня не делаем, дата не назначена).
 
 ---
 
@@ -329,8 +324,11 @@
 - НЕ инвалидировать `no_spotify_match`, НЕ возвращать `[main_album] + approved_singles`.
 - НЕ добавлять флаги в парсер без синхронизации с `build_args_interactive`.
 - Bundle: solo **без** `group`/`priority`. Disabled solo — не включать.
-- **Collapse:** не менять `normalize` без отдельного решения. С `release_year`
-  — можно улучшать (§16), но **отдельная задача**.
+- **Collapse:** не менять `normalize` без отдельного решения. `release_year`
+  в `_collapse_album_versions` — **только после появления `album_type` в БД**
+  (январь 2027).
+- **`release_year` в коде:** НЕ использовать в логике, пока данных <50%
+  и нет `album_type`. Только отображение / аналитика / future-proof.
 - **Рефакторинг v2.6.0:** `process_artist` и хелперы — в `bands_flow.py`.
   `bands_reminder.py` — только точка входа.
 
@@ -362,7 +360,6 @@
 - НЕ импортировать как `from utils.console import con` — только `from utils import console as con`.
 - НЕ запускать `python3 -c "import X"` из `scripts/` — проверять из корня или через `main.py`.
 - При замене `.py` — `python3 -B` (или `PYTHONDONTWRITEBYTECODE=1` в окружении).
-  `rm __pycache__` — по ситуации, если подозрение на stale `.pyc`.
 
 ---
 
@@ -384,13 +381,20 @@
 - **Рефакторинг bands_reminder → bands_flow (сессия 24).**
 - **Вынос `find_artist` в `artist_search.py` (сессия 25):** реальное дублирование
   ~80 строк, один общий модуль.
-- **Вынос `refresh_discover_results` + `handle_all_processed` в `discover_flow.py` (сессия 25):**
-  по образцу `bands_flow.py`, логика 1:1.
-- **🆕 Git-гигиена (сессия 26):** `.gitignore` — до первого `git add`. Секреты
-  (`.env`, `.spotify_cache`) — никогда в git, даже в private. Проверка: `git status`
-  перед каждым `git add` + `git show --stat HEAD` после.
-- **🆕 `release_year` в БД (сессия 26):** следующий шаг — использовать в коде,
-  начиная с `_collapse_album_versions` (§16).
+- **Вынос `refresh_discover_results` + `handle_all_processed` в `discover_flow.py` (сессия 25).**
+- **Git-гигиена (сессия 26):** `.gitignore` — до первого `git add`. Секреты
+  (`.env`, `.spotify_cache`) — никогда в git, даже в private.
+- **`release_year` в БД и в коде (сессия 26):** данные 0.4%. Инфраструктура
+  готова, но `_collapse_album_versions` пока не использует. Нужен `album_type`
+  в БД (январь 2027).
+- **`git show --stat HEAD` показывает только последний коммит.** Чтобы увидеть
+  все — `git log --oneline --name-only -N` или `git show --stat <hash>`.
+- **`git log` / `git show` открывают `less`** (пейджер). Выйти — `q`.
+  Отключить: `git config --global core.pager cat`.
+- **`git rm --cached $(git ls-files | grep …)` — опасная команда.** `grep` цепляет
+  лишнее (например, `.env.example`). Всегда явно: `git rm --cached <файл>`.
+- **`git reset HEAD` сбрасывает весь staging.** Если нужно убрать один файл —
+  `git restore --staged <файл>`.
 - **Формат изменений — только полные файлы, не патчи.**
 
 ---
@@ -406,8 +410,7 @@
 4. Smoke-test побайтово как до рефакторинга.
 
 **Применён к трём модулям:** `bands_flow.py` (v1.0), `discover_flow.py` (v1.0),
-`artist_search.py` (v1.0). Планируется ли `classical_flow.py`? — нет,
-`classical_discover.py` v5 уже тонкий (~500 строк после сессии 23).
+`artist_search.py` (v1.0).
 
 ---
 
@@ -434,39 +437,40 @@
 
 ## 13. Что запросить у пользователя
 
-> **⚠️ Саммари v3.21 не содержит полных скриптов.**
+> **⚠️ Саммари v3.22 не содержит полных скриптов.**
 
-### 13.1. Для `release_year` в коде — **ПЕРВЫМ ДЕЛОМ**
+### 13.1. Для Bands LIVE P5 — **ПЕРВЫМ ДЕЛОМ**
 
-1. **`scripts/bands_db.py`** — SQL (`query_db_for_artist`), куда добавлять `release_year`.
-2. **`scripts/bands_flow.py`** — v1.0, `_collapse_album_versions` — куда добавлять
-   логику с годом.
-3. **`scripts/bands_config.py`** — v2.4.1, `normalize` / `album_matches` — для
-   решения «схлопывать или нет».
-4. **`data/bands_to_listen.json`** — для проверки, что не сломается.
+1. **`scripts/bands_flow.py`** — v1.1.
+2. **`scripts/bands_reminder.py`** — v2.6.0.
+3. **`scripts/bands_config.py`** — v2.4.2.
+4. **`scripts/bands_dialogs.py`** — v2.4.0.
+5. **`data/bands_to_listen.json`** — текущий.
 
-**Формат:** «Пришли целиком: `bands_db.py`, `bands_flow.py` (v1.0),
-`bands_config.py` (v2.4.1), `data/bands_to_listen.json`».
+**Формат:** «Пришли целиком: `bands_flow.py` (v1.1), `bands_reminder.py` (v2.6.0),
+`bands_config.py` (v2.4.2), `bands_dialogs.py` (v2.4.0), `data/bands_to_listen.json`».
 
-### 13.2. Для Bands LIVE P5 (отложено)
-
-- `bands_flow.py` (v1.0), `bands_reminder.py` (v2.6.0), `bands_config.py` (v2.4.1),
-  `bands_dialogs.py` (v2.4.0), `data/bands_to_listen.json`.
-
-### 13.3. Для других задач
+### 13.2. Для других задач
 
 - `scripts/discover_flow.py` (v1.0), `discover_artist.py` (v4.0), `artist_search.py` (v1.0).
 - `scripts/classical_*.py` (5 модулей v5.x).
 - `main.py`, `utils/input_helpers.py` (v1.2), `utils/artist_utils.py` (v3.3),
   `utils/artist_cache.py` (v3.3), `core/spotify_client.py`.
 
+### 13.3. Для заполнения БД `release_year` (январь 2027)
+
+- `scripts/bands_config.py` (v2.4.2) — SQL, `DB_DSN`.
+- `scripts/bands_db.py` (v1.1) — `query_db_for_artist`.
+- Скрипт заполнения (писать с нуля).
+
 ---
 
 ## 14. Открытые вопросы
 
 **Bands:**
-- **Arctic Monkeys JSON (сессия 24):** убраны `include_singles` и `linked` —
-  **намеренно?** Если случайно — вернуть.
+- **Arctic Monkeys `include_singles: false`** — **намеренно** (решение пользователя).
+  Не восстанавливать. Dry-run P1 → `First Of My Kind EP` от Miles Kane — следствие,
+  не баг.
 - **`Why'd You Only Call Me...`** — `no_spotify_match` принят. Не чинить.
 - **Submarine (Alex Turner)** — `skip_reason: null` в кэше. Не выиграет у
   Come Closer (2011) до ~2030. Ждём старения.
@@ -474,8 +478,8 @@
 - **The White Stripes** (P8 дубль) — удалить.
 - **The Beatles** — `group`/`priority`.
 - **Артефакт в кэше:** ручная запись `'arctic monkeys||why'd you only call me when you're high'`
-  (с апострофами) — мёртвый груз. Правильный ключ (`...whyd...`) уже есть от
-  `cache_store_no_match`. Можно почистить вручную — не мешает.
+  (с апострофами) — мёртвый груз. Правильный ключ (`...whyd...`) уже есть.
+  Можно почистить вручную — не мешает.
 
 **Classical:**
 - Лимит треков 200 — отложено.
@@ -485,14 +489,14 @@
 
 **Git:**
 - `.spotify_cache` был в первом коммите (ошибка) — удалён `git rm --cached`,
-  но **история коммита** его содержит. Репозиторий **private**, риск утечки
-  минимальный. Если станет публичным — пересоздать репозиторий.
+  но **история коммита** его содержит. Репозиторий **private**, риск минимальный.
+  Если станет публичным — пересоздать репозиторий.
 
 ---
 
 ## 15. Стиль работы
 
-- **Полные файлы** при изменении (**не патчи, не фрагменты**). Подтверждено **семь раз**.
+- **Полные файлы** при изменении (**не патчи, не фрагменты**). Подтверждено **восемь раз**.
 - **`.bak` + `diff`** — **больше не нужно**, git инициализирован (2026-12-06).
   Используй `git diff` и `git log`.
 - **Смоук-тест на реальных данных**.
@@ -501,44 +505,46 @@
 
 ---
 
-## 16. Использовать `release_year` в коде
+## 16. Банк задач на январь 2027
 
-**Состояние:** колонка `release_year` добавлена в `public.scrobbles` (сессия 26).
-Задача — **использовать в коде**.
+### 16.1. Заполнить БД `release_year`
 
-**Что даст:**
-- **Bands:** точнее схлопывать версии в `_collapse_album_versions`. Сейчас
-  группировка по `(artist_id, normalize(album))` склеивает `Album` и `Album (Live)`.
-  С `release_year` можно различать live-версии по году.
-- **Аналитика:** «какие альбомы какого года я слушаю».
-- **Discover / Classical:** меньше зависимости от Spotify API для сортировки.
+**Состояние:** колонка `release_year` в `public.scrobbles` есть, заполнено 0.4%
+(2089 / 500849).
 
-**Оценка:** ~1 час (правка `query_db_for_artist` + `_collapse_album_versions`
-+ fallback на Spotify, если `release_year` = NULL).
+**Заполнение идёт параллельно** (в другом чате) по цепочке:
+**MusicBrainz → Deezer → Discogs → Spotify** (что не найдётся — аккуратно
+добирается из Spotify).
 
-**Открытые вопросы:**
-- Что делать, если `release_year` = NULL? (fallback на Spotify API — 1 API на альбом).
-- Схлопывать ли `Album` и `Album (Live)` **одного года**? (нет, разные записи).
-- Схлопывать ли `Album (Deluxe)` и `Album` **одного года**? (да, это одна студийная работа).
-- Как обновлять `release_year` при появлении новых scrobbles? (при `INSERT`, если NULL
-  — фоном через Spotify API, но это отдельная задача).
+**Возврат к коду — январь 2027**, когда данных станет >50%.
 
-**План:**
-1. `bands_db.py` — добавить `release_year` в SQL (`SELECT ... release_year ...`).
-2. `bands_flow.py` — `_collapse_album_versions` использовать `release_year` как
-   tie-breaker: если `normalize` совпадает и `release_year` разный — не схлопывать.
-3. `bands_config.py` — если нужен `normalize` вариант «без live» для отдельных групп.
+### 16.2. `_collapse_album_versions` с `album_type`
+
+**Отложено до января 2027.** Нужна:
+1. Колонка `album_type` в `scrobbles` (studio / live / remaster / compilation).
+2. Заполнение (можно в той же задаче, что `release_year` — из Spotify API
+   `album.get('album_type')`).
+3. Правка `_collapse_album_versions`: группировать по
+   `(artist_id, normalize(album), album_type)`. Тогда:
+   - `Album` (studio, 1987) + `Album (Remaster)` (studio, 2018) — схлопнуть
+     (один `album_type='album'`).
+   - `Album` (studio, 1987) + `Album (Live)` (live, 2020) — не схлопывать
+     (`album_type` разный).
+
+**Оценка:** ~1–2 часа кодинга + данные из БД.
 
 ---
 
 ## 17. 🎯 Задачи на следующие сессии (приоритет)
 
-1. **Использовать `release_year` в коде** (§16) — ~1 час.
-2. **Уточнить JSON Arctic Monkeys** — `include_singles`/`linked` намеренно убраны?
-3. **Bands LIVE P5** — cached-прогон → сверить → LIVE. После сброса API (проверить).
-4. **St. Vincent / White Stripes P8** — пользователь сам.
-5. **Classical track limit 200, y/n** — отложено.
-6. **`Why'd You Only Call Me...`** — закрыто, не чинить.
+1. **Bands LIVE P5** — cached-прогон → сверить → LIVE. **Отложен**, дата не назначена.
+2. **`SUMMARY.md` v3.22** — этот файл (готов).
+3. **`README.md` / `CHANGELOG.md`** — обновить под v3.22 (release_year в коде).
+4. **Заполнение БД `release_year` + `album_type`** — идёт параллельно, **январь 2027**.
+5. **`_collapse_album_versions` с `album_type`** — **январь 2027** (после данных).
+6. **St. Vincent / White Stripes P8** — пользователь сам.
+7. **Classical track limit 200, y/n** — отложено.
+8. **`Why'd You Only Call Me...`** — закрыто.
 
 **Банк идей (не план):**
 - **Авто-фильтр промо-синглов.** Отличить промо (треки на альбоме) от чистого
@@ -553,35 +559,12 @@
 **Готово к продолжению.** 🎯
 
 **Короткий путь в новом чате:**
-1. **Приложи это саммари** (v3.21) первым сообщением.
-2. **Приложи 4 файла** (§13.1): `bands_db.py`, `bands_flow.py` (v1.0),
-   `bands_config.py` (v2.4.1), `data/bands_to_listen.json`.
-3. **Напиши:** «Реализуем `release_year` в `_collapse_album_versions`.
-   Файлы приложены. Arctic Monkeys JSON — [намеренно / случайно убрал linked+include_singles]».
-4. Ассистент прочитает §11, §13.1, §16, начнёт с плана.
+1. **Приложи это саммари** (v3.22) первым сообщением.
+2. **Приложи 5 файлов** (§13.1): `bands_flow.py` (v1.1), `bands_reminder.py` (v2.6.0),
+   `bands_config.py` (v2.4.2), `bands_dialogs.py` (v2.4.0), `data/bands_to_listen.json`.
+3. **Напиши:** «Готовим Bands LIVE P5. Файлы приложены».
+4. Ассистент прочитает §11, §13.1, начнёт с cached-прогона P5.
 
-**Сессия 26 закрыта. Git, README, CHANGELOG — готовы. `release_year` в БД — есть.
-Следующая задача — использовать `release_year` в коде. Bands LIVE P5 — отложен.**
-```
-
----
-
-## Что изменилось от v3.20 → v3.21
-
-| Что | Было (v3.20) | Стало (v3.21) |
-|---|---|---|
-| §0 «API» | 589/500 (118%) | «неизвестно, сбросился» |
-| §0 «Следующая задача» | Bands LIVE P5 | release_year в коде |
-| §1 | Recap 22–25 | + recap 26 (git + README + CHANGELOG + release_year) |
-| §2 | Только `scripts/` + utils | + инфраструктура (`.gitignore`, `requirements.txt`, `README.md`, `CHANGELOG.md`) |
-| §9 | «НЕ забывать `rm __pycache__`» | «`python3 -B` или `PYTHONDONTWRITEBYTECODE=1`» |
-| §9 | нет про git | **блок «Инфраструктура (git)»** — не коммитить секреты |
-| §10 | — | + «Git-гигиена», + «release_year» |
-| §11 | Шаблон рефакторинга | + уточнение, что `*_flow.py` применён к трём модулям |
-| §13 | — | **ПЕРВЫМ ДЕЛОМ — release_year** (4 файла) |
-| §14 | нет про git | + про `.spotify_cache` в истории первого коммита |
-| §15 | «`.bak` + `diff` (git нет)» | «**git есть** с 2026-12-06» |
-| §16 | «Дообогатить БД годом релиза» | **«Использовать `release_year` в коде»** (задача была закрыта) |
-| §17 | Bands LIVE P5 — приоритет 1 | release_year — приоритет 1, Bands LIVE P5 — отложен |
-
-**Длина:** было ~400 строк, стало ~430 (+30, но с заменой больших блоков).
+**Сессия 26 закрыта полностью. Git-инфраструктура, README, CHANGELOG, SUMMARY — готовы.
+`release_year` в БД (0.4%) и в коде (инфраструктура) — есть. Возврат к `_collapse_album_versions`
+с `album_type` — январь 2027. Bands LIVE P5 — отложен, дата не назначена.**
