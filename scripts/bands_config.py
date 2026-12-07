@@ -3,6 +3,12 @@
 """
 bands_config.py — конфиг и чистые утилиты для bands_reminder.
 
+v2.4.2 (сессия 26): SQL_ALBUMS_FOR_ARTIST — добавлен MAX(release_year)
+  AS release_year. Нужно для отображения в matched (db_release_year) и
+  как данные для будущих фич. _collapse_album_versions пока НЕ использует
+  release_year — невозможно отличить Remaster от Live без album_type
+  в БД (normalize убирает любые скобки). См. bands_flow.py.
+
 v2.4.1 (сессия 23): канонический порядок полей в dump_bands_json + multi-line
   linked.
   - Top-level порядок: name, enabled, group, priority, include_singles,
@@ -27,7 +33,7 @@ v2.3.0: include_singles + is_low_priority_album.
 v1.1: категоризация, parse_csv_*, filter_artists.
 
 ⚠️ Константы, регексы и порядок в is_low_priority_album — не менять
-   без причины (см. саммари §8).
+   без причины (см. саммари §9).
 """
 
 import json
@@ -68,10 +74,13 @@ DB_DSN = (
     "user=artemrostokin password=''"
 )
 
+# v2.4.2: добавлен MAX(release_year) AS release_year.
+# release_year может быть NULL — fallback в matched (db_release_year=None).
 SQL_ALBUMS_FOR_ARTIST = """
     SELECT album,
            MAX(play_date) AS last_play,
-           COUNT(*) AS plays
+           COUNT(*) AS plays,
+           MAX(release_year) AS release_year
     FROM public.scrobbles
     WHERE LOWER(artist) = LOWER(%s)
       AND album IS NOT NULL

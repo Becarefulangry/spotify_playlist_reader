@@ -3,6 +3,11 @@
 """
 bands_flow.py — обработка одного слота bands_reminder.
 
+v1.1 (сессия 26): matched получает db_release_year (int|None).
+  Данные из SQL (release_year), пока только для отображения.
+  _collapse_album_versions НЕ использует release_year — обоснование
+  в docstring функции.
+
 v1.0 (сессия 24): вынесено из bands_reminder.py v2.5.1. Логика 1:1.
 
 Содержит:
@@ -14,7 +19,6 @@ v1.0 (сессия 24): вынесено из bands_reminder.py v2.5.1. Логи
   - _apply_names: обновление name по id (top-level + linked).
 
 Точка входа остаётся scripts/bands_reminder.py::main().
-Логика не менялась — только перенос.
 """
 from collections import defaultdict
 
@@ -108,8 +112,19 @@ def _collapse_album_versions(all_candidates):
     возвращает db_last_play=2013 — «самый забытый» врёт, игнорируя свежее
     прослушивание ремастера.
 
+    ⚠️ v1.1 (сессия 26): НЕ используем release_year для разделения версий.
+    Причина: normalize() убирает ЛЮБЫЕ скобки — и (Live), и (Remaster), и
+    (Deluxe). Без album_type в БД (studio/live/remaster) невозможно отличить:
+      - "Album" (1987) + "Album (Remaster)" (2018) — ОДНА работа, схлопнуть;
+      - "Album" (1987) + "Album (Live)" (2020) — РАЗНЫЕ, не схлопывать.
+    По release_year оба случая — «разные годы». Разделение по году
+    сломает работающий фикс v2.5.1 (Never Let Me Down).
+    TODO: когда появится album_type в scrobbles — разделять по
+    (normalize(album), album_type) вместо normalize(album).
+
     all_candidates: список [(artist_info, cand), ...], где
-                    cand = {'album': ..., 'last_play': ..., 'plays': ...}
+                    cand = {'album': ..., 'last_play': ..., 'plays': ...,
+                            'release_year': int|None}
     Возвращает: тот же формат, но с одной записью на (artist_id, normalize).
     """
     groups = defaultdict(list)
@@ -126,7 +141,8 @@ def _collapse_album_versions(all_candidates):
 
 def process_artist(reader, entry, cache=None):
     """
-    v2.5.1: bundle-aware + схлопывание версий одного альбома.
+    v2.5.1 + v1.1: bundle-aware + схлопывание версий одного альбома.
+    matched получает db_release_year (int|None) — из SQL, для отображения.
 
     Если в entry есть enabled linked — обрабатывает parent + linked как ОДНУ
     единицу ротации: собирает кандидатов со всех артистов, схлопывает версии
@@ -261,6 +277,7 @@ def process_artist(reader, entry, cache=None):
                         'db_artist': artist_name,
                         'db_last_play': cand['last_play'],
                         'db_plays': cand['plays'],
+                        'db_release_year': cand.get('release_year'),
                         'spotify_album_id': sp_album_id,
                         'spotify_album_name': cached.get('spotify_album_name'),
                         'spotify_album_artists': [],
@@ -407,6 +424,7 @@ def process_artist(reader, entry, cache=None):
             'db_artist': artist_name,
             'db_last_play': cand['last_play'],
             'db_plays': cand['plays'],
+            'db_release_year': cand.get('release_year'),
             'spotify_album_id': sp_album['id'],
             'spotify_album_name': sp_album.get('name'),
             'spotify_album_artists': [a.get('name') for a in sp_album.get('artists', [])],
