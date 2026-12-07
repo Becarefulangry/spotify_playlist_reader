@@ -9,6 +9,8 @@
 
 ## Эволюция проекта — краткий обзор
 
+
+
 - **v3.1 → v3.4 (сессии 3–6)** — стабилизация API-модели. `ALBUMS_MAX_LIMIT=10` (после 3 неудачных итераций 10→50→20→10 на живом), двойная защита пустого кэша, `partial.json` для recoverability, фикс A (`try_create_playlist_quiet` убран — 403).
 - **v3.6 → v3.9 (сессии 5–13)** — рождение `bands_reminder` («забытые альбомы»), открытие `playlist_change_details` без scope, `input_helpers` v1 (кириллица в y/n), fuzzy-Queen (первая неудачная попытка), `_LIVE_HINT` / `_SOUNDTRACK_HINT` / `_DEMO_HINT`, интерактивное меню v1.9.
 - **v3.10 → v3.11 (сессии 14–15)** — кэш `album_lookup.json` в `bands_reminder` (ratio 26×), первый реальный 429 (скользящее окно 3–4 ч), цвета лога (`console_colors.py`), `input_helpers` v1.1 (`у → e`), откат `search(limit=20) → 10`.
@@ -21,6 +23,41 @@
 ---
 
 ## [DB schema] — 2026-12-06
+
+## [v3.21] — 2026-12-07 (сессия 26, продолжение)
+
+### Добавлено
+- **`release_year` из БД → в `matched`.** SQL `SQL_ALBUMS_FOR_ARTIST`
+  (`bands_config.py` v2.4.2) получает `MAX(release_year) AS release_year`.
+  `query_db_for_artist` (`bands_db.py` v1.1) кладёт `release_year` в `cand`.
+  `process_artist` (`bands_flow.py` v1.1) кладёт `db_release_year` в
+  `result['matched']` (int или `None`).
+  **Логика не меняется:** `_collapse_album_versions` пока **не использует**
+  `release_year` — обоснование в docstring функции (normalize убирает любые
+  скобки, без `album_type` в БД нельзя отличить remaster от live по году).
+
+### Заметки
+- **Заполнение БД `release_year`** — отдельная задача, идёт параллельно
+  (MusicBrainz → Deezer → Discogs → Spotify). На момент коммита:
+  **2089 / 500849 (0.4%)**. `release_year=None` в matched — ожидаемо.
+- **`_collapse_album_versions` с `release_year`** — отложено до появления
+  колонки `album_type` в `scrobbles` (studio/live/remaster/compilation).
+  Иначе разделение по году сломает работающий фикс v2.5.1:
+  `Album` (1987) + `Album (Remaster)` (2018) — одна работа, схлопнуть;
+  `Album` (1987) + `Album (Live)` (2020) — разные, не схлопывать.
+  По `release_year` оба случая «разные годы». Нужен `album_type`.
+- **Arctic Monkeys JSON:** `include_singles: false` (был `true` в v3.20).
+  `linked` восстановлен. Если `false` не намеренно — вернуть `true`.
+  Dry-run P1 показал `First Of My Kind EP` от Miles Kane вместо
+  `Come Closer` — это следствие смены флага, не баг.
+
+### Проверено
+- `--dry-run --priority 1 --max-artists 1` — цепочка работает,
+  `matched['db_release_year']` = `None` (Miles Kane `First Of My Kind EP`,
+  в БД не заполнено). API 1, кэш цел.
+- Импорт из корня: `bands_db.query_db_for_artist` возвращает
+  `release_year` в `cand` (проверено через `last_run.json`).
+
 
 ### Добавлено
 - Колонка `release_year` в `public.scrobbles`.
