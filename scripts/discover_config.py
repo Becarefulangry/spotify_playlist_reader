@@ -2,10 +2,11 @@
 """
 Discover Config — константы, режимы дискографии, чистые утилиты.
 
-Листовой модуль: импортирует только stdlib. Содержит:
-- Лимиты и настройки сессии.
-- DISCOGRAPHY_MODES — 4 режима (студийные / остальное / live / всё).
-- Чистые функции нормализации, парсинга, форматирования.
+v3.9 (сессия 27): 5-й режим дискографии — «Всё сразу + ремиксы».
+  Флаг include_remixes=True. В режимах [1]–[4] — ремиксы отбрасываются
+  (prune_remixes), в [5] — оставляются.
+
+Листовой модуль: импортирует только stdlib.
 """
 import re
 from typing import Dict, Optional
@@ -25,32 +26,40 @@ LARGE_DISCOGRAPHY_THRESHOLD = 200
 
 DISCOGRAPHY_MODES = {
     '1': {
-        'name': 'Только студийные альбомы (без live)',
+        'name': 'Только студийные альбомы (без live, без ремиксов)',
         'include_groups': 'album',
         'types': {'album'},
         'live_filter': 'exclude',
         'group_versions': True,
     },
     '2': {
-        'name': 'Всё остальное (синглы, EP, компиляции — без live)',
+        'name': 'Всё остальное (синглы, EP, компиляции — без live, без ремиксов)',
         'include_groups': 'single,compilation',
         'types': {'single', 'compilation'},
         'live_filter': 'exclude',
         'group_versions': True,
     },
     '3': {
-        'name': 'Только live (концертные записи)',
+        'name': 'Только live (концертные записи, без ремиксов)',
         'include_groups': 'album,single,compilation',
         'types': {'album', 'single', 'compilation'},
         'live_filter': 'only',
         'group_versions': True,
     },
     '4': {
-        'name': 'Всё сразу (студийное + live)',
+        'name': 'Всё сразу (студийное + live, без ремиксов)',
         'include_groups': 'album,single,compilation',
         'types': {'album', 'single', 'compilation'},
         'live_filter': 'all',
         'group_versions': False,
+    },
+    '5': {
+        'name': 'Всё сразу + ремиксы (включая remix / mix / edit)',
+        'include_groups': 'album,single,compilation',
+        'types': {'album', 'single', 'compilation'},
+        'live_filter': 'all',
+        'group_versions': False,
+        'include_remixes': True,
     },
 }
 

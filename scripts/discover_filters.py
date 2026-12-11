@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """
-Discover Filters — live-фильтр, deluxe-группировка, фильтрация треков,
-дедупликация, обрезка коротких, партии.
+Discover Filters — live-фильтр, deluxe-группировка, remix-фильтр,
+фильтрация треков, дедупликация, обрезка коротких, партии.
 
 Листовой модуль (кроме artist_utils): импортирует только stdlib,
 discover_config и extract_track_info из utils.artist_utils.
+
+v3.9 (сессия 27): добавлен remix-фильтр (prune_remixes).
+  Регекс _REMIX_HINT скопирован из bands_config.py (отлажен на Suede,
+  Arctic Monkeys, FJM). Отбрасывает треки с remix / remixed / rework /
+  reworked / refix / bootleg / mashup / mix / edit в названии.
+  Применяется в discover_artist.main() после filter_solo_tracks,
+  до проверки по БД.
 
 Перенесено из discover_artist.py v3.5 без изменения логики.
 """
@@ -158,6 +165,41 @@ def group_albums(albums: List[Dict]) -> Tuple[List[Dict], List[Tuple[str, List[s
     return result, grouped_details
 
 # ========== КОНЕЦ DELUXE-ГРУППИРОВКИ ==========
+
+
+# ========== REMIX-ФИЛЬТР (v3.9) ==========
+
+_REMIX_HINT = re.compile(
+    r'\b(?:remix|remixed|rework|reworked|refix|bootleg|mashup|mix|edit)\b',
+    re.IGNORECASE,
+)
+
+
+def prune_remixes(tracks: List[Dict]) -> Tuple[List[Dict], int]:
+    """
+    v3.9: отбрасывает треки, в названии которых есть маркер ремикса:
+    remix / remixed / rework / reworked / refix / bootleg / mashup / mix / edit.
+
+    Возвращает (очищенный_список, сколько_удалено).
+
+    Регекс отлажен в bands_config._REMIX_HINT — ложных срабатываний
+    на реальных данных (Suede, Arctic Monkeys, FJM) не было.
+    `\\b` защищает от Mixtape, Mixer, Edition (нет word boundary после mix/edit).
+
+    Применяется только к трекам, не к альбомам. Альбом с ремиксами
+    всё равно загружается (API), но все треки-ремиксы отбрасываются.
+    Экономия API — отдельная задача, если понадобится.
+    """
+    cleaned: List[Dict] = []
+    removed = 0
+    for t in tracks:
+        if _REMIX_HINT.search(t.get('name', '') or ''):
+            removed += 1
+        else:
+            cleaned.append(t)
+    return cleaned, removed
+
+# ========== КОНЕЦ REMIX-ФИЛЬТРА ==========
 
 
 # ========== ФИЛЬТРАЦИЯ / ДЕДУПЛИКАЦИЯ ==========

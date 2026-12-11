@@ -24,6 +24,26 @@
 
 ## [DB schema] — 2026-12-11
 
+## [v3.23] — 2026-12-11 (сессия 27, часть 1)
+
+### Добавлено
+- **Remix-фильтр в Discover.** `discover_filters.py` v3.9 — `prune_remixes`
+  с регексом `_REMIX_HINT` (из `bands_config.py`, отлажен на реальных данных):
+  remix / remixed / rework / reworked / refix / bootleg / mashup / mix / edit.
+  Отбрасывает треки с этими маркерами в названии.
+  Применяется в `discover_artist.main()` после `filter_solo_tracks`,
+  до проверки по БД. Счётчик в итоговом отчёте: `🎛️ Пропущено ремиксов: K`
+  (только если K > 0).
+- **5-й режим дискографии — «Всё сразу + ремиксы»** (`discover_config.py` v3.9).
+  `include_remixes: True` в `DISCOGRAPHY_MODES['5']`. В режимах [1]–[4]
+  ремиксы отбрасываются, в [5] — оставляются.
+
+### Изменено
+- `discover_config.py` v3.8 → v3.9 — 5-й режим, `include_remixes` флаг.
+- `discover_filters.py` v3.8 → v3.9 — `prune_remixes`, `_REMIX_HINT`.
+- `discover_artist.py` v4.0 → v4.2 — `include_remixes`, условие вокруг
+  `prune_remixes`, счётчик в отчёте.
+  (v4.1 — промежуточная, только фильтр, в коммит не попала отдельно.)
 
 ## [v3.22] — 2026-12-07 (сессия 26 закрыта)
 

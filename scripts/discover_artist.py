@@ -4,14 +4,17 @@ Discover Artist — сборка плейлиста непрочитанных �
 
 Ключевые решения:
 - Идём по альбомам партиями (30 по умолчанию).
-- 4 режима дискографии:
-    [1] Студийные альбомы (без live)
-    [2] Всё остальное (синглы, EP, компиляции — без live)
-    [3] Только live
-    [4] Всё сразу (студийное + live)
+- 5 режимов дискографии:
+    [1] Студийные (без live, без ремиксов)
+    [2] Всё остальное (синглы/EP/компиляции, без live, без ремиксов)
+    [3] Только live (без ремиксов)
+    [4] Всё сразу (студийное + live, без ремиксов)
+    [5] Всё сразу + ремиксы (remix / mix / edit / rework / bootleg / mashup / refix)
 - Live определяется по названию (см. discover_filters.looks_like_live).
 - Deluxe/Anniversary/Expanded версии в режимах [1]-[3] схлопываются до базовой
   (см. discover_filters.group_albums).
+- Ремиксы отбрасываются в [1]-[4] (см. discover_filters.prune_remixes),
+  в [5] — оставляются.
 - Строгий/мягкий режим фильтра артистов (для классики — мягкий).
 - Кэш: artist_info, artist_albums (раздельно по include_groups), album_tracks.
 - Прогресс и накопленные треки — на диске (см. discover_storage).
@@ -19,17 +22,13 @@ Discover Artist — сборка плейлиста непрочитанных �
 - Короткие треки (<31 сек) исключаются.
 - discover_results перепроверяется через БД при каждом запуске.
 - Auto-retry отключён; 429 и геоблок обрабатываются явно.
-- Цветной вывод: заголовки, API, ошибки, успех.
-- Итоговый отчёт показывает: найдено непрочитанных, из них дублей, копилка.
-- Ввод "0" в размере партии = отмена (раньше превращалось в 1).
-- При вводе ID плейлиста проверяется совпадение имени с ожидаемым.
-- v3.8: рефакторинг, шаг 5. Вынесены discover_config (шаг 1),
-  discover_storage (шаг 2), discover_filters (шаг 3), discover_dialogs (шаг 4),
-  discover_playlist (шаг 5). Логика не менялась.
-- v3.9 (сессия 25): find_artist вынесен в artist_search.py (общий с classical).
+- v3.8: рефакторинг, шаг 5. Вынесены discover_config, discover_storage,
+  discover_filters, discover_dialogs, discover_playlist.
+- v3.9 (сессия 25): find_artist вынесен в artist_search.py.
 - v4.0 (сессия 25): refresh_discover_results и handle_all_processed вынесены
-  в discover_flow.py (по образцу bands_flow.py). Логика 1:1. Из импортов
-  убраны load_discover_results, prune_short_tracks, typing.
+  в discover_flow.py.
+- v4.1 (сессия 27): remix-фильтр (prune_remixes) в [1]-[4].
+- v4.2 (сессия 27): 5-й режим «Всё сразу + ремиксы», флаг include_remixes.
 """
 import sys
 import os
@@ -72,6 +71,7 @@ from discover_filters import (
     split_live_albums,
     group_albums,
     filter_solo_tracks,
+    prune_remixes,
     deduplicate_tracks,
     apply_batch_direction,
 )
@@ -97,6 +97,8 @@ def main():
     print("=" * 70)
     print(con.muted(f"ℹ️  Короткие треки (<{MIN_TRACK_DURATION_MS // 1000} сек) исключаются:"))
     print(con.muted("   Last.fm не скробблит их, они не могут быть найдены в БД."))
+    print(con.muted("ℹ️  Ремиксы (remix / mix / edit / rework / bootleg / mashup / refix)"))
+    print(con.muted("   отбрасываются в режимах [1]–[4]. В [5] — оставляются."))
 
     reader = SpotifyPlaylistReader(quiet=True)
     disable_auto_retry(reader)
@@ -125,8 +127,9 @@ def main():
             mode_name = mode['name']
             live_filter_mode = mode.get('live_filter', 'all')
             group_versions = mode.get('group_versions', False)
+            include_remixes = mode.get('include_remixes', False)
             break
-        print(con.error("❌ Введите 1, 2, 3 или 4"))
+        print(con.error("❌ Введите 1, 2, 3, 4 или 5"))
 
     session_start_api = reader.api_calls
 
@@ -242,6 +245,10 @@ def main():
     print(f"   Фильтр артистов:     {con.accent('мягкий' if filter_mode == 'loose' else 'строгий')}")
     dir_label = {'oldest_first': 'с начала', 'newest_first': 'с конца', 'interleave': 'чередование'}[batch_direction]
     print(f"   Направление:         {con.accent(dir_label)}")
+    if include_remixes:
+        print(f"   Ремиксы:             {con.accent('включены')}")
+    else:
+        print(f"   Ремиксы:             {con.muted('отбрасываются')}")
 
     batch_input = input(f"\nСколько альбомов обрабатывать за этот запуск? (Enter = {DEFAULT_BATCH_SIZE}): ").strip()
     try:
@@ -272,6 +279,7 @@ def main():
     initial_collected_count = len(collected_tracks)
     processed_in_session = 0
     short_skipped_total = 0
+    remix_skipped_total = 0
     new_tracks_in_session = 0
     albums_skipped_network = 0
     last_reported_api = session_api_used
@@ -334,6 +342,13 @@ def main():
         if short_skipped:
             print(f"   {con.warn('⏱️  коротких')} (<{MIN_TRACK_DURATION_MS // 1000}с) пропущено: {short_skipped}")
 
+        # v4.2: ремиксы отбрасываем только в [1]-[4]
+        if not include_remixes:
+            solo, remix_skipped = prune_remixes(solo)
+            remix_skipped_total += remix_skipped
+            if remix_skipped:
+                print(f"   {con.warn('🎛️  ремиксов')} отброшено: {remix_skipped}")
+
         # Мягкий режим: догружаем в БД всех артистов треков, которых ещё нет в кэше
         if filter_mode == 'loose' and solo:
             artists_to_load = set()
@@ -379,7 +394,6 @@ def main():
     print(f"   Обработано альбомов:    {con.ok(f'{processed_in_session}/{len(batch)}')}")
     print(f"   Всего прогресс:         {len([a for a in albums if a['id'] in processed_ids])}/{len(albums)}")
 
-    # Итоговый отчёт: найдено / дубли / копилка
     if new_tracks_in_session:
         print(f"   Найдено непрочитанных:  {con.highlight(str(new_tracks_in_session))}")
         duplicates = new_tracks_in_session - (len(collected_tracks) - initial_collected_count)
@@ -389,6 +403,8 @@ def main():
 
     if short_skipped_total:
         print(f"   ⏱️  Пропущено коротких:  {short_skipped_total}")
+    if not include_remixes and remix_skipped_total:
+        print(f"   🎛️  Пропущено ремиксов:  {remix_skipped_total}")
     if albums_skipped_network:
         print(f"   📡 Пропущено из-за сети: {con.warn(str(albums_skipped_network))}")
         print(con.muted("      Эти альбомы не помечены обработанными — попадут в следующий запуск."))
