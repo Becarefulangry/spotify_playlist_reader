@@ -22,7 +22,53 @@
 
 ---
 
-## [DB schema] — 2026-12-06
+## [DB schema] — 2026-12-11
+
+
+## [v3.22] — 2026-12-07 (сессия 26 закрыта)
+
+### Добавлено
+- **Git-инфраструктура.** Репозиторий:
+  `https://github.com/Becarefulangry/spotify_playlist_reader` (private).
+  `.gitignore` исключает: `.env`, `.spotify_cache`, `venv/`, `__pycache__`,
+  `cache/`, `*.bak`, `Summary/`. `.env.example`, `requirements.txt`,
+  `README.md`, `CHANGELOG.md`, `SUMMARY.md` — в git.
+- **`README.md`** — обзор проекта (~155 строк): что умеет, установка,
+  запуск, структура, API-бюджет, секреты, ссылки на SUMMARY/CHANGELOG.
+- **`CHANGELOG.md`** — история `v3.1 → v3.21` + `[DB schema]` +
+  «Эволюция проекта» (6 фаз).
+- **`release_year` из БД в код** (детали — в `[v3.21]`):
+  SQL → `cand` → `matched['db_release_year']`. Логика не меняется
+  (`_collapse_album_versions` не использует `release_year` — обоснование
+  в docstring).
+
+### Изменено
+- **`scripts/bands_config.py` v2.4.1 → v2.4.2** — SQL `SQL_ALBUMS_FOR_ARTIST`
+  получает `MAX(release_year) AS release_year`.
+- **`scripts/bands_db.py` v1.0 → v1.1** — `query_db_for_artist` кладёт
+  `release_year` в `cand` (int или `None`).
+- **`scripts/bands_flow.py` v1.0 → v1.1** — `process_artist` кладёт
+  `db_release_year` в `result['matched']`.
+
+### Заметки
+- **Заполнение БД `release_year`** — 0.4% (2089 / 500849). Идёт параллельно:
+  MusicBrainz → Deezer → Discogs → Spotify. `release_year=None` в matched —
+  ожидаемо.
+- **`_collapse_album_versions` с `release_year`** — отложено до появления
+  колонки `album_type` в `scrobbles` (studio/live/remaster/compilation).
+  Иначе разделение по году сломает фикс v2.5.1.
+- **Git-пейджер:** `git config --global core.pager cat` — `less` залипал
+  после `git log` / `git show`.
+- **Arctic Monkeys `include_singles: false`** — намеренное решение
+  пользователя. Не восстанавливать.
+
+### Проверено
+- `--dry-run --priority 1 --max-artists 1` — `matched['db_release_year']`
+  = `None` у Miles Kane `First Of My Kind EP` (в БД не заполнено).
+  API 1, кэш цел.
+- `query_db_for_artist` возвращает `release_year` в `cand`
+  (проверено через `last_run.json`).
+
 
 ## [v3.21] — 2026-12-07 (сессия 26, продолжение)
 
