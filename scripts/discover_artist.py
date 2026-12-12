@@ -2,33 +2,15 @@
 """
 Discover Artist — сборка плейлиста непрочитанных треков артиста.
 
-Ключевые решения:
-- Идём по альбомам партиями (30 по умолчанию).
-- 5 режимов дискографии:
-    [1] Студийные (без live, без ремиксов)
-    [2] Всё остальное (синглы/EP/компиляции, без live, без ремиксов)
-    [3] Только live (без ремиксов)
-    [4] Всё сразу (студийное + live, без ремиксов)
-    [5] Всё сразу + ремиксы (remix / mix / edit / rework / bootleg / mashup / refix)
-- Live определяется по названию (см. discover_filters.looks_like_live).
-- Deluxe/Anniversary/Expanded версии в режимах [1]-[3] схлопываются до базовой
-  (см. discover_filters.group_albums).
-- Ремиксы отбрасываются в [1]-[4] (см. discover_filters.prune_remixes),
-  в [5] — оставляются.
-- Строгий/мягкий режим фильтра артистов (для классики — мягкий).
-- Кэш: artist_info, artist_albums (раздельно по include_groups), album_tracks.
-- Прогресс и накопленные треки — на диске (см. discover_storage).
-- Лимит API за сессию — 100.
-- Короткие треки (<31 сек) исключаются.
-- discover_results перепроверяется через БД при каждом запуске.
-- Auto-retry отключён; 429 и геоблок обрабатываются явно.
-- v3.8: рефакторинг, шаг 5. Вынесены discover_config, discover_storage,
-  discover_filters, discover_dialogs, discover_playlist.
-- v3.9 (сессия 25): find_artist вынесен в artist_search.py.
-- v4.0 (сессия 25): refresh_discover_results и handle_all_processed вынесены
-  в discover_flow.py.
-- v4.1 (сессия 27): remix-фильтр (prune_remixes) в [1]-[4].
-- v4.2 (сессия 27): 5-й режим «Всё сразу + ремиксы», флаг include_remixes.
+v4.4 (сессия 28): компактные labels + mode_short для описания плейлиста
+  (≤300 символов, лимит Spotify).
+
+v4.3: metadata в create_or_update_playlist.
+v4.2: 5-й режим + ремиксы.
+v4.1: remix-фильтр.
+v4.0: discover_flow.
+v3.9: artist_search.
+v3.8: рефакторинг.
 """
 import sys
 import os
@@ -89,6 +71,19 @@ from discover_flow import (
 )
 
 
+# ========== LABELS (v4.4: короткие, для описания) ==========
+
+_FILTER_LABELS = {
+    'strict': '[1] Строгий',
+    'loose': '[2] Мягкий',
+}
+
+_DIRECTION_LABELS = {
+    'oldest_first': '[1] С начала',
+    'newest_first': '[2] С конца',
+    'interleave': '[3] Чередование',
+}
+
 # ========== MAIN ==========
 
 def main():
@@ -125,6 +120,7 @@ def main():
             include_groups = mode['include_groups']
             include_types = mode['types']
             mode_name = mode['name']
+            mode_short = mode_name.split('(')[0].strip()
             live_filter_mode = mode.get('live_filter', 'all')
             group_versions = mode.get('group_versions', False)
             include_remixes = mode.get('include_remixes', False)
@@ -175,7 +171,6 @@ def main():
 
     albums = [a for a in all_albums if a.get('album_type') in include_types]
 
-    # Применяем live-фильтр согласно режиму
     if live_filter_mode == 'exclude':
         kept, excluded_live = split_live_albums(albums)
         if excluded_live:
@@ -191,14 +186,11 @@ def main():
             print(con.muted("   Попробуйте режим [4] Всё сразу или [1] Студийные."))
             return
         print(con.ok(f"✅ Отобрано live-альбомов: {len(albums)}"))
-    # 'all' — без фильтра
 
-    # Группировка Deluxe/Anniversary версий (только для режимов 1-3)
     if group_versions:
         albums, grouped_details = group_albums(albums)
         print_grouping_report(grouped_details)
 
-    # Сортировка по году — ПОСЛЕ всех фильтров
     albums.sort(key=lambda a: parse_album_release_year(a.get('release_date', '')))
 
     if not albums:
@@ -342,14 +334,12 @@ def main():
         if short_skipped:
             print(f"   {con.warn('⏱️  коротких')} (<{MIN_TRACK_DURATION_MS // 1000}с) пропущено: {short_skipped}")
 
-        # v4.2: ремиксы отбрасываем только в [1]-[4]
         if not include_remixes:
             solo, remix_skipped = prune_remixes(solo)
             remix_skipped_total += remix_skipped
             if remix_skipped:
                 print(f"   {con.warn('🎛️  ремиксов')} отброшено: {remix_skipped}")
 
-        # Мягкий режим: догружаем в БД всех артистов треков, которых ещё нет в кэше
         if filter_mode == 'loose' and solo:
             artists_to_load = set()
             for t in solo:
@@ -413,7 +403,18 @@ def main():
 
     if collected_tracks:
         if input("\nСоздать/обновить плейлист из накопленного? (y/n): ").strip().lower() in ['y', 'yes']:
-            create_or_update_playlist(reader, artist_name, collected_tracks)
+            metadata = {
+                'mode_key': choice,
+                'mode_short': mode_short,
+                'filter_label': _FILTER_LABELS.get(filter_mode, filter_mode),
+                'direction_label': _DIRECTION_LABELS.get(batch_direction, batch_direction),
+                'batch_size': batch_size,
+                'total_albums': len(albums),
+                'processed_in_session': processed_in_session,
+            }
+            create_or_update_playlist(
+                reader, artist_name, collected_tracks, metadata=metadata
+            )
     else:
         print(con.muted("\n⚠️  Нет накопленных непрочитанных треков."))
 

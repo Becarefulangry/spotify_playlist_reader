@@ -2,23 +2,15 @@
 """
 Discover Playlist — работа с плейлистом Spotify.
 
-Содержит:
-- find_existing_playlist: поиск плейлиста по имени среди owned.
-- add_tracks_to_playlist: заливка чанками с паузой (без дедупа).
-- append_tracks_to_playlist: заливка только новых треков (дедуп по URIs).
-- clear_playlist: очистка существующего плейлиста.
-- prompt_for_playlist_id: ввод ссылки на вручную созданный плейлист
-  (нет scope playlist-modify-private, user_playlist_create = 403).
-- create_or_update_playlist: главный сценарий «создать / заменить / дополнить».
+v3.11 (сессия 28): фикс Enter=200 (DEFAULT_TRACK_LIMIT применяется, если пусто),
+  описание одной строкой через " · " (Spotify не принимает \n — 400 Bad Request),
+  компактные метки (укладываемся в 300 символов лимита Spotify).
 
-v3.9: добавлен режим «Дополнить» (append) с дедупом по URIs.
-      - В обоих путях (owned плейлист / ручной ввод ссылки) — 3-й вариант
-        «Дополнить» рядом с «Заменить» и «Отмена».
-      - Дедуп по существующим URIs (пагинация через reader.get_playlist_tracks).
-      - Дедуп внутри новых (set).
-      - Отчёт: «Добавлено N, пропущено M».
+v3.10: update_playlist_description + параметр metadata.
+v3.9: append с дедупом по URIs.
 """
 import time
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
 from utils import console as con
@@ -35,6 +27,9 @@ from discover_filters import prune_short_tracks
 from discover_dialogs import print_tracks_table
 
 
+DESCRIPTION_MAX_LEN = 300  # лимит Spotify
+
+
 def find_existing_playlist(reader, playlist_name: str) -> Optional[Dict]:
     playlists = reader.get_user_playlists(force_refresh=False, owned_only=True)
     for p in playlists:
@@ -44,10 +39,6 @@ def find_existing_playlist(reader, playlist_name: str) -> Optional[Dict]:
 
 
 def _upload_track_uris(reader, playlist_id: str, uris: List[str]) -> bool:
-    """
-    Заливка готовых URIs чанками с паузой.
-    Возвращает True при успехе. Используется и add_tracks, и append_tracks.
-    """
     if not uris:
         return False
 
@@ -74,10 +65,6 @@ def _upload_track_uris(reader, playlist_id: str, uris: List[str]) -> bool:
 
 
 def add_tracks_to_playlist(reader, playlist_id: str, tracks: List[Dict]) -> bool:
-    """
-    Заливка без дедупа. Используется при «Заменить» (после clear_playlist)
-    и при заполнении пустого плейлиста с нуля.
-    """
     uris = [f"spotify:track:{t['track_id']}" for t in tracks if t.get('track_id')]
     if not uris:
         print(con.warn("⚠️ Нет треков для добавления"))
@@ -87,14 +74,6 @@ def add_tracks_to_playlist(reader, playlist_id: str, tracks: List[Dict]) -> bool
 
 def append_tracks_to_playlist(reader, playlist_id: str,
                               tracks: List[Dict]) -> Tuple[int, int, List[Dict]]:
-    """
-    Дополняет плейлист ТОЛЬКО новыми треками (дедуп по URIs).
-
-    Возвращает (added, skipped, tracks_for_cache):
-    - added: сколько реально залито
-    - skipped: сколько уже было в плейлисте (по URI)
-    - tracks_for_cache: объединённый список (существующие + новые) для PlaylistCache
-    """
     try:
         existing = reader.get_playlist_tracks(playlist_id, force_refresh=True)
     except Exception as e:
@@ -118,7 +97,7 @@ def append_tracks_to_playlist(reader, playlist_id: str,
             skipped += 1
         else:
             new_tracks.append(t)
-            existing_uris.add(uri)  # защита от дублей внутри new_tracks
+            existing_uris.add(uri)
 
     if skipped:
         print(con.muted(f"ℹ️  Уже есть в плейлисте: {skipped}"))
@@ -194,11 +173,6 @@ def prompt_for_playlist_id(reader, playlist_name: str) -> Optional[str]:
 
 
 def _ask_playlist_action() -> str:
-    """
-    Тройной выбор для непустого плейлиста.
-    Возвращает '1' (дополнить) | '2' (заменить) | '3' (отмена).
-    Enter = '1' — безопасный дефолт (не стирает старое).
-    """
     print("   [1] Дополнить (добавить только новые, старое сохранить)")
     print("   [2] Заменить содержимое")
     print("   [3] Отменить")
@@ -211,7 +185,50 @@ def _ask_playlist_action() -> str:
         print(con.error("❌ Введите 1, 2 или 3"))
 
 
-def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict]):
+def update_playlist_description(reader, playlist_id: str,
+                                metadata: Dict,
+                                tracks_count: int,
+                                append_stats: Optional[Tuple[int, int]] = None) -> bool:
+    """
+    v3.11: описание одной строкой, метки компактные, ≤300 символов.
+
+    metadata: mode_key, mode_short, filter_label, direction_label,
+              batch_size, total_albums, processed_in_session.
+    """
+    updated_at = datetime.now().strftime('%Y-%m-%d %H:%M')
+
+    parts = []
+    parts.append(f"[{metadata['mode_key']}] {metadata['mode_short']}")
+    parts.append(f"Фильтр: {metadata['filter_label']}")
+    parts.append(f"Порядок: {metadata['direction_label']}")
+    parts.append(f"Партия: {metadata['processed_in_session']}/{metadata['total_albums']}")
+    if append_stats is not None:
+        added, skipped = append_stats
+        if skipped:
+            parts.append(f"Заливка: +{added} (проп. {skipped})")
+        else:
+            parts.append(f"Заливка: +{added}")
+    else:
+        parts.append("Заливка: Заменить")
+    parts.append(f"Треков: {tracks_count}")
+    parts.append(f"🔄 {updated_at}")
+
+    description = " · ".join(parts)
+    if len(description) > DESCRIPTION_MAX_LEN:
+        description = description[:DESCRIPTION_MAX_LEN - 3] + "..."
+
+    try:
+        reader.sp.playlist_change_details(playlist_id, description=description)
+        reader.api_calls += 1
+        print(con.muted(f"   📝 Описание плейлиста обновлено ({len(description)}/{DESCRIPTION_MAX_LEN})"))
+        return True
+    except Exception as e:
+        print(con.warn(f"   ⚠️  Не удалось обновить описание: {e}"))
+        return False
+
+
+def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict],
+                              metadata: Optional[Dict] = None):
     tracks, short_removed = prune_short_tracks(tracks)
     if short_removed:
         print(con.warn(f"⏱️  Отфильтровано коротких треков: {short_removed}"))
@@ -224,23 +241,30 @@ def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict]):
 
     if len(tracks) > DEFAULT_TRACK_LIMIT:
         print(f"\n{con.warn(f'⚠️  Треков больше {DEFAULT_TRACK_LIMIT}')}")
-        limit_input = input(f"Сколько взять? (Enter = {DEFAULT_TRACK_LIMIT}, или 1-{len(tracks)}): ").strip()
-        if limit_input:
+        limit_input = input(
+            f"Сколько взять? (Enter = {DEFAULT_TRACK_LIMIT}, "
+            f"или 1-{len(tracks)}): "
+        ).strip()
+        # v3.11: пустой Enter → DEFAULT_TRACK_LIMIT (было — ничего не делалось)
+        if not limit_input:
+            tracks = tracks[:DEFAULT_TRACK_LIMIT]
+            print(con.ok(f"✅ Отобрано {len(tracks)} (по умолчанию)"))
+        else:
             try:
                 limit = max(1, min(int(limit_input), len(tracks)))
                 tracks = tracks[:limit]
                 print(con.ok(f"✅ Отобрано {len(tracks)}"))
             except ValueError:
                 tracks = tracks[:DEFAULT_TRACK_LIMIT]
+                print(con.ok(f"✅ Отобрано {len(tracks)} (по умолчанию, ввод не распознан)"))
 
     playlist_name = f"{artist_name} — Discover Artist"
     existing = find_existing_playlist(reader, playlist_name)
     playlist_id: Optional[str] = None
     tracks_for_cache = tracks
-    append_stats: Optional[Tuple[int, int]] = None  # (added, skipped)
+    append_stats: Optional[Tuple[int, int]] = None
 
     if existing:
-        # Плейлист с таким именем есть среди owned.
         playlist_id = existing['id']
         existing_count = 0
         if isinstance(existing.get('tracks'), dict):
@@ -264,8 +288,6 @@ def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict]):
         else:
             return None
     else:
-        # Не пробуем API (нет scope playlist-modify-private, всегда 403) —
-        # сразу просим ссылку на вручную созданный плейлист.
         playlist_id = prompt_for_playlist_id(reader, playlist_name)
         if not playlist_id:
             print(con.muted("\n❌ Отменено (плейлист не указан)"))
@@ -309,4 +331,11 @@ def create_or_update_playlist(reader, artist_name: str, tracks: List[Dict]):
             print(f"   Треков: {con.highlight(str(len(tracks)))}")
 
         PlaylistCache().save_playlist_tracks(playlist_id, playlist_name, tracks_for_cache)
+
+        if metadata is not None:
+            update_playlist_description(
+                reader, playlist_id, metadata,
+                tracks_count=len(tracks_for_cache),
+                append_stats=append_stats,
+            )
     return playlist_id

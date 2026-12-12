@@ -1,4 +1,4 @@
-# Changelog — Spotify Playlist Reader
+## CHANGELOG — блок `[v3.23]`
 
 Сводка по версиям саммари. Для контекста проекта — `SUMMARY.md`.
 Версия = версия саммари (не git-тег). Каждая — одна сессия работы или их группа.
@@ -22,28 +22,52 @@
 
 ---
 
-## [DB schema] — 2026-12-11
+## [DB schema] — 2026-12-12
 
-## [v3.23] — 2026-12-11 (сессия 27, часть 1)
+## [v3.23] — 2026-12-12 (сессия 28)
 
 ### Добавлено
 - **Remix-фильтр в Discover.** `discover_filters.py` v3.9 — `prune_remixes`
-  с регексом `_REMIX_HINT` (из `bands_config.py`, отлажен на реальных данных):
-  remix / remixed / rework / reworked / refix / bootleg / mashup / mix / edit.
-  Отбрасывает треки с этими маркерами в названии.
-  Применяется в `discover_artist.main()` после `filter_solo_tracks`,
-  до проверки по БД. Счётчик в итоговом отчёте: `🎛️ Пропущено ремиксов: K`
-  (только если K > 0).
+  с регексом `_REMIX_HINT` (из `bands_config.py`): remix / remixed / rework /
+  reworked / refix / bootleg / mashup / mix / edit. Применяется в
+  `discover_artist.main()` после `filter_solo_tracks`, до проверки по БД.
+  Счётчик: `🎛️ Пропущено ремиксов: K` (только если K > 0).
 - **5-й режим дискографии — «Всё сразу + ремиксы»** (`discover_config.py` v3.9).
-  `include_remixes: True` в `DISCOGRAPHY_MODES['5']`. В режимах [1]–[4]
-  ремиксы отбрасываются, в [5] — оставляются.
+  `include_remixes: True` в `DISCOGRAPHY_MODES['5']`. В [1]–[4] ремиксы
+  отбрасываются, в [5] — оставляются.
+- **Описание плейлиста метаданными** (`discover_playlist.py` v3.10/v3.11,
+  `discover_artist.py` v4.3/v4.4). `update_playlist_description` получает:
+  режим, фильтр, направление, партию (N/M), режим заливки (Заменить /
+  Дополнить +N), треков в плейлисте, дату. Одна строка через `" · "`
+  (Spotify не принимает `\n` — 400 Bad Request), truncate ≤300 символов.
+  Имя артиста в описании **не** дублируется — оно в названии плейлиста.
+
+### Исправлено
+- **`Enter = 200`** (`discover_playlist.py` v3.11) — пустой `Enter` не применял
+  `DEFAULT_TRACK_LIMIT` (`if limit_input:` False при пустой строке). Фикс:
+  `if not limit_input: tracks = tracks[:DEFAULT_TRACK_LIMIT]`. Тест:
+  Paul Weller, `Enter` → `Отобрано 200 (по умолчанию)`, в плейлист 200.
+- **`deduplicate_tracks`** (`discover_filters.py` v3.10) — `round(duration/3000)*3000`
+  даёт **разные бакеты** для 194000 (→195000) и 192000 (→192000) → дубль
+  не схлопывается. Фикс: группировка по `(artist, name)` + допуск
+  `abs(d1-d2) <= DURATION_TOLERANCE_MS` (2000). Тест: `Uh Huh Oh Yeh!`
+  (3:14 vs 3:12) и `Round & Round` (4:25 vs 4:25) — схлопнулись.
+- **Описание плейлиста — 400 Bad Request** (`discover_playlist.py` v3.11).
+  Причина: `\n` в `playlist_change_details`. Фикс: одна строка через `" · "`,
+  компактные метки, truncate ≤300.
 
 ### Изменено
 - `discover_config.py` v3.8 → v3.9 — 5-й режим, `include_remixes` флаг.
-- `discover_filters.py` v3.8 → v3.9 — `prune_remixes`, `_REMIX_HINT`.
-- `discover_artist.py` v4.0 → v4.2 — `include_remixes`, условие вокруг
-  `prune_remixes`, счётчик в отчёте.
-  (v4.1 — промежуточная, только фильтр, в коммит не попала отдельно.)
+- `discover_filters.py` v3.8 → v3.10 — `prune_remixes`, `deduplicate_tracks` с допуском.
+- `discover_playlist.py` v3.9 → v3.11 — `update_playlist_description`, `metadata`,
+  фикс `Enter=200`, описание одной строкой.
+- `discover_artist.py` v4.0 → v4.4 — remix-фильтр, 5-й режим, `metadata`,
+  компактные labels, `mode_short`.
+
+### Открыто
+- **Paul Weller — дубли `Above The Clouds` (4:12 vs 4:14)** не схлопнулись,
+  хотя `abs(252000-254000)=2000`. Значит, реальные `duration_ms` отличаются
+  на 2002+, либо данные в Spotify неточные. Диагностика — сессия 29.
 
 ## [v3.22] — 2026-12-07 (сессия 26 закрыта)
 
