@@ -514,15 +514,34 @@ MAX_SESSION_API_CALLS — как в discover_artist.py (100).
 
 ## 17. 🎯 Задачи на следующие сессии (приоритет)
 
-1. .🆕 **Скрипт `artist_album_list.py` — список (артист | альбом)**
-2. .🆕 **Агент по списку артистов — «Discover без вопросов»**
-3. **Compliance Spotify Developer Terms** — до 2027-01-07.
-4. **`album_type` + `_collapse_album_versions`** — февраль 2027.
-5. **Classical track limit 200** — отложено.
+1. **🆕 Скрипт `artist_album_list.py` — список (артист | альбом)** (§16).
+   Парсинг `artist: album`, поиск альбома в Spotify, проверка прослушанного
+   в БД, дедуп по URIs при выгрузке в плейлист. ~1 час.
+
+2. **🆕 Агент по списку артистов — «Discover без вопросов»** (§16).
+   Этап 1 (сбор в кэш) → этап 1.5 (список имён для Spotify) → этап 2
+   (выгрузка в плейлист с дедупом). ~2 часа.
+
+3. **Авто-фильтр промо-синглов** (§16, отложено с v3.15).
+   Отличить промо (треки на альбоме) от чистого сингла через пересечение
+   треков сингла с пулом треков всех matched-альбомов. Ломает «первый
+   matched → return», +70 API на артиста, расширение схемы кэша.
+   Ручной review y/n/a/s покрывает. Не критично.
+
+4. **Classical track limit 200 (y/n)** (§12.2).
+   Изменение логики, отдельная задача.
+
+5. **Compliance Spotify Developer Terms** — до **2027-01-07**.
+   Прочитать [Developer Terms](https://developer.spotify.com/terms) +
+   [Developer Policy](https://developer.spotify.com/policy).
+   Проверить: кэш метаданных TTL 30 дней, rate limits Personal Tier,
+   требования к атрибуции. ~1 час.
+
+6. **`album_type` + `_collapse_album_versions`** — **февраль 2027**.
+   Ждём `album_type` > 50% в БД. Сейчас 0.65%.
 
 **Банк идей (не план):**
-- Авто-фильтр промо-синглов (отложено).
-- `PRIORITY_LABELS` p4-p8 — расшифровка.
+- `PRIORITY_LABELS` p4–p8 — расшифровка (1 строка).
 
 ---
 
