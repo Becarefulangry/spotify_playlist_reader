@@ -3,13 +3,16 @@
 Discover Filters — live-фильтр, deluxe-группировка, remix-фильтр,
 фильтрация треков, дедупликация, обрезка коротких, партии.
 
-v3.10 (сессия 28): deduplicate_tracks — допуск ±DURATION_TOLERANCE_MS
-  вместо округления до бакета. Проблема старого: round(194000/3000)*3000 = 195000,
-  round(192000/3000)*3000 = 192000 — разные бакеты, дубль (разница 2 сек) остаётся.
-  Новый: группировка по (artist, name), внутри группы — допуск по длительности.
-  Порядок сохраняется.
+v3.11 (сессия 29): deduplicate_tracks — дедуп по (artist, name) БЕЗ учёта
+  длительности. Проблема v3.10: tolerance ±2000 мс не покрывал реальную
+  разницу у сборников (Above The Clouds 4:12 vs 4:14, разница могла быть
+  2400+ мс). Теперь если (normalize_artist(artists[0]),
+  normalize_artist(name)) совпадает — второй трек отбрасывается.
+  Порядок сохраняется. DURATION_TOLERANCE_MS оставлен для будущего,
+  но не используется.
 
-v3.9 (сессия 27): prune_remixes + _REMIX_HINT.
+v3.10: deduplicate_tracks — допуск ±DURATION_TOLERANCE_MS (отменён в v3.11).
+v3.9: prune_remixes + _REMIX_HINT.
 Перенесено из discover_artist.py v3.5 без изменения логики.
 """
 import re
@@ -139,7 +142,10 @@ def prune_remixes(tracks: List[Dict]) -> Tuple[List[Dict], int]:
 
 # ========== ФИЛЬТРАЦИЯ / ДЕДУПЛИКАЦИЯ ==========
 
-DURATION_TOLERANCE_MS = 2000  # v3.10: допуск по длительности для дедупа
+# v3.11: константа оставлена для обратной совместимости, но не используется.
+# Если понадобится дедуп по длительности (например, для разных треков
+# с одинаковым именем) — раскомментировать в deduplicate_tracks.
+DURATION_TOLERANCE_MS = 2000
 
 
 def filter_solo_tracks(raw_tracks: List[Dict], album: Dict,
@@ -178,34 +184,38 @@ def filter_solo_tracks(raw_tracks: List[Dict], album: Dict,
 
 def deduplicate_tracks(tracks: List[Dict]) -> List[Dict]:
     """
-    v3.10: дедупликация по (artist, name) с допуском ±DURATION_TOLERANCE_MS
-    по длительности. Порядок сохраняется — первый встреченный в группе
-    остаётся, остальные с близкой длительностью отбрасываются.
+    v3.11: дедупликация по (artist, name) БЕЗ учёта длительности.
 
-    Почему не round(duration / 3000): 194000 → 195000 (бакет 65),
-    192000 → 192000 (бакет 64). Разница 2 сек → разные бакеты → дубль.
-    С допуском abs(194000 - 192000) = 2000 ≤ 2000 → схлопывается.
+    Проблема v3.10: tolerance ±2000 мс не покрывал реальную разницу
+    у сборников (Above The Clouds 4:12 vs 4:14, разница могла быть
+    2400+ мс). Пользователь видел дубли.
+
+    v3.11: если (normalize_artist(artists[0]), normalize_artist(name))
+    совпадает — второй трек отбрасывается. Порядок сохраняется —
+    первый встреченный в группе остаётся.
+
+    Пример: Paul Weller «Above The Clouds - Album / Single Version»
+    из альбома (4:12) и из сборника Deluxe Edition (4:14) — теперь
+    схлопываются в один.
+
+    Kosmos (11:57) vs Kosmos - Edited Album Version (6:34) — разные
+    имена, не схлопываются. Amongst Butterflies (3:13) vs
+    Amongst Butterflies / Arrival Time (3:13) — разные имена,
+    не схлопываются.
     """
-    groups: Dict[Tuple[str, str], List[Tuple[int, Dict]]] = defaultdict(list)
-    for idx, t in enumerate(tracks):
+    seen_keys = set()
+    result = []
+    for t in tracks:
         artist = t.get('artists', [''])[0] if t.get('artists') else ''
         name = t.get('name', '').strip()
         if not artist or not name:
             continue
         key = (normalize_artist(artist), normalize_artist(name))
-        groups[key].append((idx, t))
-
-    keep_indices = set()
-    for key, group in groups.items():
-        kept_durations: List[int] = []
-        for idx, t in group:
-            duration = t.get('duration_ms', 0)
-            if any(abs(duration - d) <= DURATION_TOLERANCE_MS for d in kept_durations):
-                continue
-            kept_durations.append(duration)
-            keep_indices.add(idx)
-
-    return [t for idx, t in enumerate(tracks) if idx in keep_indices]
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        result.append(t)
+    return result
 
 
 def prune_short_tracks(tracks: List[Dict]) -> Tuple[List[Dict], int]:

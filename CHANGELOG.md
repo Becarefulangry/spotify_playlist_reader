@@ -24,6 +24,48 @@
 
 ## [DB schema] — 2026-12-12
 
+## [v3.24] — 2026-12-13 (сессия 29)
+
+### Исправлено
+- **`deduplicate_tracks` — дедуп по (artist, name) без длительности**
+  (`discover_filters.py` v3.10 → v3.11). Проблема v3.10: tolerance
+  ±2000 мс не покрывал реальную разницу у сборников (Paul Weller
+  «Above The Clouds» 4:12 из альбома vs 4:14 из Deluxe Edition/compilation —
+  реальная разница `duration_ms` могла быть 2400+ мс). Теперь если
+  `(normalize_artist(artists[0]), normalize_artist(name))` совпадает —
+  второй трек отбрасывается. Порядок сохраняется.
+  `DURATION_TOLERANCE_MS` оставлен для будущего, но не используется.
+  Тест: Paul Weller — 7 дублей схлопнулись. Уникальные (medley
+  `Amongst Butterflies / Arrival Time`, `Kosmos - Edited`,
+  `Into Tomorrow - Demo`) сохранены. Копилка: 465 → 452 (−13).
+
+### Добавлено
+- **`clean_playlist.py` v1.1** — столбец `Альбом` (28 симв.) +
+  исключение треков из удаления по номерам. После списка —
+  ввод номеров через запятую, Enter = удалить все. `confirm_action`
+  возвращает `list[tuple]` (финальные) или `None` (отмена).
+  Нумерация `[idx+1:4]` (было `:3`, переполнялось >999).
+- **`clean_playlist.py` v1.2** — word-AND + fuzzy per-word поиск
+  плейлиста. Подстрочный поиск не находил опечатки (`retro soul`
+  не матчил `Retro Sout`). Теперь все слова query должны найтись:
+  точная подстрока в полном имени, **или** fuzzy per-word
+  (`SequenceMatcher`, порог 0.85 для ≥7 символов, 0.75 для <7;
+  пропуск пар с разницей длины > 2). Тест: `retro soul` и
+  `retro sout` → `Retro Sout — Discover Artists`.
+
+### Изменено
+- `discover_filters.py` v3.10 → v3.11 — `deduplicate_tracks` без длительности.
+- `clean_playlist.py` v1.0 → v1.2 — `format_track_for_display`,
+  `confirm_action`, `_search_playlists`, `_is_fuzzy_word`.
+
+### Заметки
+- `DURATION_TOLERANCE_MS = 2000` в `discover_filters.py` оставлен, но
+  не используется. Если у артиста два разных трека с одинаковым именем —
+  поднять до 4000+, но осознанно.
+```
+
+---
+
 ## [v3.23] — 2026-12-12 (сессия 28)
 
 ### Добавлено

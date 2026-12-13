@@ -2,12 +2,25 @@
 """
 Удаление прослушанных треков из плейлиста
 С системой бэкапов (без проверки через API — tracks.total ненадёжен)
+
+v1.2 (сессия 29): поиск по всем словам (word-AND) с fuzzy per-word.
+  Проблема v1.1: подстрочный поиск — `retro soul` не находил
+  `Retro Sout — Discover Artists` (опечатка в имени). Теперь:
+  1) все слова запроса должны присутствовать (точная подстрока
+     или fuzzy по словам имени);
+  2) fuzzy — SequenceMatcher, порог 0.75 для коротких (<7),
+     0.85 для длинных.
+  Пример: `retro soul` → `retro` (точное) + `soul` ≈ `sout` (fuzzy) →
+  плейлист найден.
+
+v1.1: столбец «Альбом» + исключение треков из удаления по номерам.
 """
 import sys
 import os
 import re
 import time
 from datetime import datetime
+from difflib import SequenceMatcher
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -17,8 +30,9 @@ from utils.playlist_cache import PlaylistCache
 from utils.db_cache import DBCache
 
 # ========== НАСТРОЙКИ ==========
-CHUNK_SIZE = 100              # Размер пачки
-PAUSE_BETWEEN_CHUNKS = 1.5    # Пауза между пачками (сек)
+CHUNK_SIZE = 100
+PAUSE_BETWEEN_CHUNKS = 1.5
+TABLE_WIDTH = 169
 # ==============================
 
 
@@ -33,6 +47,60 @@ def is_playlist_url(text):
         if match:
             return match.group(1)
     return None
+
+
+# ========== ПОИСК (v1.2) ==========
+
+def _is_fuzzy_word(word, candidates):
+    """
+    True если word близко к хотя бы одному candidates.
+    Порог: 0.75 для слов <7 символов, 0.85 для 7+.
+    Пропускает пары с разницей длины > 2.
+    """
+    if word in candidates:
+        return True
+    threshold = 0.85 if len(word) >= 7 else 0.75
+    for cand in candidates:
+        if abs(len(word) - len(cand)) > 2:
+            continue
+        if SequenceMatcher(None, word, cand).ratio() >= threshold:
+            return True
+    return False
+
+
+def _search_playlists(playlists, query):
+    """
+    v1.2: поиск по всем словам (word-AND) с fuzzy per-word.
+
+    Для каждого плейлиста:
+      - все слова query (len >= 2) должны найтись в имени:
+        либо как точная подстрока в полном имени,
+        либо как fuzzy-совпадение с одним из слов имени.
+    Возвращает список подходящих плейлистов.
+    """
+    query_words = [w for w in re.findall(r'\w+', query.lower()) if len(w) >= 2]
+    if not query_words:
+        return []
+
+    found = []
+    for p in playlists:
+        name = (p.get('name', '') or '').lower()
+        if not name:
+            continue
+        target_words = set(re.findall(r'\w+', name))
+        ok = True
+        for word in query_words:
+            if word in name:
+                continue  # точная подстрока в полном имени
+            if _is_fuzzy_word(word, target_words):
+                continue
+            ok = False
+            break
+        if ok:
+            found.append(p)
+    return found
+
+# ========== КОНЕЦ ПОИСКА ==========
 
 
 def get_primary_artist(track):
@@ -64,6 +132,9 @@ def format_track_for_display(idx, track, db_data=None):
     primary_artist = get_primary_artist(track)
     artist_display = truncate_string(primary_artist, 25) if primary_artist else 'Неизвестный артист'
 
+    album = track.get('album', '') or ''
+    album_display = truncate_string(album, 28) if album else '—'
+
     if db_data and db_data.get('ids'):
         ids = db_data.get('ids', [])
         if ids:
@@ -91,30 +162,72 @@ def format_track_for_display(idx, track, db_data=None):
         db_track_display = 'НЕТ ДАННЫХ'
         date_str = 'НЕТ ДАННЫХ'
 
-    return f"  [{idx + 1:3}] {json_name_display:35} | {db_track_display:35} | {artist_display:25} | {str(db_id):>12} | {date_str}"
+    return (
+        f"  [{idx + 1:4}] {json_name_display:35} | {db_track_display:35} | "
+        f"{artist_display:25} | {album_display:28} | {str(db_id):>12} | {date_str}"
+    )
 
 
 def confirm_action(playlist_name, tracks_to_delete, total_count):
+    """
+    v1.1: показывает список, спрашивает номера для исключения, подтверждение.
+    Возвращает list[tuple] (финальные к удалению) или None (отмена).
+    """
     print(f"\n⚠️  Будет удалено {len(tracks_to_delete)} прослушанных треков из {total_count}")
     print(f"   Плейлист: {playlist_name}")
 
-    if tracks_to_delete:
-        print("\n📋 СПИСОК УДАЛЯЕМЫХ ТРЕКОВ:")
-        print("-" * 130)
-        print(f"  {'№':<4} {'Название (JSON)':<35} | {'Название (БД)':<35} | {'Артист':<25} | {'ID':>12} | {'Дата'}")
-        print("-" * 130)
+    if not tracks_to_delete:
+        return []
 
-        for idx, track, db_data in tracks_to_delete:
-            print(format_track_for_display(idx, track, db_data))
+    print("\n📋 СПИСОК УДАЛЯЕМЫХ ТРЕКОВ:")
+    print("-" * TABLE_WIDTH)
+    print(
+        f"  {'№':<4} {'Название (JSON)':<35} | {'Название (БД)':<35} | "
+        f"{'Артист':<25} | {'Альбом':<28} | {'ID':>12} | {'Дата'}"
+    )
+    print("-" * TABLE_WIDTH)
 
-        print("-" * 130)
+    for idx, track, db_data in tracks_to_delete:
+        print(format_track_for_display(idx, track, db_data))
+
+    print("-" * TABLE_WIDTH)
+
+    print(f"\n💡 Введите номера треков через запятую, которые НЕ удалять.")
+    print(f"   Enter = удалить все.")
+    exclude_input = input("   Не удалять: ").strip()
+
+    exclude_set = set()
+    if exclude_input:
+        try:
+            exclude_set = {int(x.strip()) for x in exclude_input.split(',') if x.strip()}
+        except ValueError:
+            print("⚠️  Некорректный ввод (нужны числа через запятую) — будут удалены все")
+            exclude_set = set()
+
+    final_tracks = [t for t in tracks_to_delete if (t[0] + 1) not in exclude_set]
+
+    if exclude_set:
+        excluded_count = len(tracks_to_delete) - len(final_tracks)
+        if excluded_count:
+            excluded_numbers = sorted([t[0] + 1 for t in tracks_to_delete if (t[0] + 1) in exclude_set])
+            preview = ', '.join(str(n) for n in excluded_numbers[:15])
+            if len(excluded_numbers) > 15:
+                preview += f" ... +{len(excluded_numbers) - 15}"
+            print(f"\n   ✅ Исключено из удаления: {excluded_count} треков ({preview})")
+            print(f"   → Будет удалено {len(final_tracks)} треков")
+        else:
+            print(f"\n   ⚠️  Номера {sorted(exclude_set)} не найдены в списке — будут удалены все")
+
+    if not final_tracks:
+        print("\n✅ Ничего не будет удалено (все исключены)")
+        return []
 
     while True:
-        response = input("\nУдалить эти треки? (y/n): ").strip().lower()
+        response = input(f"\nУдалить {len(final_tracks)} треков? (y/n): ").strip().lower()
         if response in ['y', 'yes']:
-            return True
+            return final_tracks
         elif response in ['n', 'no']:
-            return False
+            return None
         print("Пожалуйста, ответьте 'y' или 'n'")
 
 
@@ -141,7 +254,6 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
 
     print(f"✅ Загружено {len(tracks)} треков")
 
-    # Загружаем данные из БД
     print(f"\n📊 Загрузка данных из БД для артистов...")
     if not reader.db_connection:
         print("❌ Нет подключения к БД")
@@ -195,11 +307,18 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
         db_data = details[track_idx]
         tracks_to_delete.append((track_idx, track, db_data))
 
-    if not confirm_action(playlist_name, tracks_to_delete, total):
+    final_tracks = confirm_action(playlist_name, tracks_to_delete, total)
+
+    if final_tracks is None:
         print("❌ Операция отменена")
         return False
 
-    # ========== БЭКАП ==========
+    if not final_tracks:
+        print("✅ Ничего не удаляем")
+        return True
+
+    tracks_to_delete = final_tracks
+
     print(f"\n💾 Создание резервной копии плейлиста...")
     backup_path = playlist_cache.create_backup(
         playlist_id, playlist_name, tracks, operation='clean'
@@ -218,7 +337,6 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
         print(f"💾 Бэкап сохранён: {backup_path} (status: pending)")
         return False
 
-    # ========== УДАЛЕНИЕ С КОМПАКТНЫМ ПРОГРЕСС-БАРОМ ==========
     print()
     total_chunks = (len(uris_to_remove) + CHUNK_SIZE - 1) // CHUNK_SIZE
     pb = ProgressBar(
@@ -246,12 +364,10 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
 
         pb.finish(f"✅ Удалено {len(uris_to_remove)} треков")
 
-        # Обновляем кэш
         deleted_indices = set([idx for idx, _, _ in tracks_to_delete])
         remaining_tracks = [tracks[i] for i in range(len(tracks)) if i not in deleted_indices]
         playlist_cache.save_playlist_tracks(playlist_id, playlist_name, remaining_tracks)
 
-        # Помечаем бэкап как success
         playlist_cache.confirm_backup(playlist_id)
 
         print(f"📊 В плейлисте должно быть {len(remaining_tracks)} треков")
@@ -271,7 +387,7 @@ def main():
     print("🧹 ОЧИСТКА ПЛЕЙЛИСТА - УДАЛЕНИЕ ПРОСЛУШАННЫХ ТРЕКОВ")
     print("=" * 70)
     print("\n💡 Вы можете ввести:")
-    print("   - Название плейлиста")
+    print("   - Название плейлиста (поиск по словам, с fuzzy)")
     print("   - Ссылку на плейлист")
     print("   - ID плейлиста")
     print("   Перед удалением автоматически создаётся бэкап.")
@@ -305,11 +421,11 @@ def main():
                 clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id)
                 continue
 
-            query_lower = query.lower()
-            found = [p for p in playlists if query_lower in p.get('name', '').lower()]
+            # v1.2: word-AND с fuzzy
+            found = _search_playlists(playlists, query)
 
             if not found:
-                print("❌ Не найдено")
+                print("❌ Не найдено (поиск по всем словам с fuzzy)")
                 continue
 
             print(f"\n📊 Найдено {len(found)}:")
