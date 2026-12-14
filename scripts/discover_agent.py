@@ -7,7 +7,8 @@ Discover Agent — пакетный сбор непрослушанных тре
   статусом выгрузки), опциональный ввод размера партии на лету, проход партии
   альбомов (по умолчанию 5 с начала дискографии), фильтрация коротких /
   ремиксов / прослушанных в БД, сохранение в cache/discover_agent/{artist_id}.json.
-Этап 1.5: вывод списка названий "<artist_name> — Discover Artist" построчно.
+Этап 1.5: вывод списка названий "<artist_name> — Discover Artist" построчно
+  с проверкой наличия в Spotify и яркой пометкой 🆕 СОЗДАТЬ В SPOTIFY.
 Этап 2: выгрузка накопленных треков из cache/discover_agent/*.json в плейлисты
   (append с дедупом по URIs, обновление описания плейлиста, запись статуса
   выгрузки в кэш агента).
@@ -693,8 +694,41 @@ def _process_single_artist(
     return 'ok', added_now
 
 
-def print_playlist_names(entries: List[Dict]) -> None:
-    """Этап 1.5: печать списка имён '<artist> — Discover Artist' построчно для удобного копирования."""
+def _fetch_existing_playlist_names(reader) -> Optional[Set[str]]:
+    """
+    Возвращает множество названий плейлистов пользователя (в нижнем регистре)
+    для подсветки недостающих плейлистов на Этапе 1.5.
+    При ошибке возвращает None (тогда Этап 1.5 печатается без статуса).
+    """
+    if reader is None:
+        return None
+    try:
+        names: Set[str] = set()
+        sp = getattr(reader, 'sp', None)
+        if sp is None:
+            return None
+        offset = 0
+        while True:
+            page = sp.current_user_playlists(limit=50, offset=offset)
+            items = (page or {}).get('items') or []
+            for pl in items:
+                pl_name = str((pl or {}).get('name') or '').strip()
+                if pl_name:
+                    names.add(pl_name.lower())
+            if not page or not page.get('next') or not items:
+                break
+            offset += len(items)
+        return names
+    except Exception:
+        return None
+
+
+def print_playlist_names(entries: List[Dict], reader=None) -> None:
+    """
+    Этап 1.5: печать списка имён '<artist> — Discover Artist' построчно.
+    Если передан reader — проверяет, какие плейлисты уже есть в Spotify,
+    и выделяет недостающие яркой меткой 🆕 СОЗДАТЬ В SPOTIFY.
+    """
     print()
     print("=" * 70)
     print(con.header("📝 ЭТАП 1.5 — СПИСОК НАЗВАНИЙ ПЛЕЙЛИСТОВ ДЛЯ SPOTIFY"))
@@ -702,12 +736,45 @@ def print_playlist_names(entries: List[Dict]) -> None:
     if not entries:
         print(con.warn("⚠️  В кэше агента нет записей с артистами."))
         return
-    for entry in entries:
+
+    existing_names = _fetch_existing_playlist_names(reader)
+
+    # Если знаем, какие плейлисты уже есть — поднимаем отсутствующие наверх
+    if existing_names is not None:
+        ordered = sorted(
+            entries,
+            key=lambda e: (
+                f"{e.get('artist_name', 'Unknown')} — Discover Artist".lower()
+                in existing_names
+            ),
+        )
+    else:
+        ordered = entries
+
+    to_create_count = 0
+    for entry in ordered:
         artist_name = entry.get('artist_name', 'Unknown')
         tracks_count = len(entry.get('tracks') or [])
-        print(f"{artist_name} — Discover Artist")
-        print(f"- {tracks_count} треков")
+        playlist_name = f"{artist_name} — Discover Artist"
+
+        if existing_names is None:
+            print(playlist_name)
+            print(f"- {tracks_count} треков")
+        elif playlist_name.lower() in existing_names:
+            print(playlist_name)
+            print(f"- {tracks_count} треков · {con.ok('✅ уже есть в Spotify')}")
+        else:
+            to_create_count += 1
+            print(con.accent(playlist_name))
+            print(f"- {tracks_count} треков · {con.warn('🆕 СОЗДАТЬ В SPOTIFY')}")
+
     print("=" * 70)
+    if existing_names is not None:
+        if to_create_count > 0:
+            print(con.warn(f"   Нужно создать в Spotify: {to_create_count} плейлист(ов)"))
+        else:
+            print(con.ok("   ✅ Все плейлисты из списка уже существуют в Spotify!"))
+        print("=" * 70)
 
 
 def _build_export_metadata(entry: Dict) -> Dict:
@@ -860,7 +927,9 @@ def main(argv: Optional[List[str]] = None):
         print(con.ok(f"🗑️  Очищено файлов кэша агента: {removed}"))
 
     if args.names_only:
-        print_playlist_names(load_all_agent_caches())
+        reader = SpotifyPlaylistReader(quiet=True)
+        disable_auto_retry(reader)
+        print_playlist_names(load_all_agent_caches(), reader=reader)
         return
 
     cfg = load_or_create_config(args.config)
@@ -881,7 +950,7 @@ def main(argv: Optional[List[str]] = None):
     if not args.export_only and not args.yes:
         print(con.header("Что делаем?"))
         print("   [1] Запустить Этап 1 (добрать следующую партию в кэш)")
-        print("   [2] Этап 1.5 — вывести список названий плейлистов (0 API)")
+        print("   [2] Этап 1.5 — вывести список названий плейлистов (с проверкой Spotify)")
         print("   [3] Этап 2 — выгрузить накопленный кэш в плейлисты")
         print("   [e] Выход")
         action = input("\n👉 Выбор (Enter = 1): ").strip().lower()
@@ -891,7 +960,9 @@ def main(argv: Optional[List[str]] = None):
             print(con.muted("👋 Отменено"))
             return
         elif action == '2':
-            print_playlist_names(load_all_agent_caches())
+            reader = SpotifyPlaylistReader(quiet=True)
+            disable_auto_retry(reader)
+            print_playlist_names(load_all_agent_caches(), reader=reader)
             return
         elif action == '3':
             run_stage_1 = False
@@ -1006,7 +1077,7 @@ def main(argv: Optional[List[str]] = None):
     entries = _filter_entries_by_indices(all_entries, raw_artists, selected_indices)
 
     if run_stage_1:
-        print_playlist_names(entries)
+        print_playlist_names(entries, reader=reader)
 
     if run_stage_2:
         export_cached_to_playlists(reader, entries, session_start_api)
