@@ -92,6 +92,7 @@ def print_menu():
     print("  8. 🎻 Classical Discover — постепенное проникновение в классику")
     print("  9. 🎵 Bands you should listen to — напоминание о забытых альбомах")
     print("  10. 📋 Album list — добавить конкретные альбомы в плейлист")
+    print("  11. 🤖 Discover Agent — пакетный сбор и выгрузка плейлистов")
     print("-" * 70)
     print("  e. Выход")
     print("-" * 70)
@@ -302,8 +303,15 @@ def main():
             run_script('artist_album_list')
             input("\nНажмите Enter для продолжения...")
 
+        elif choice == '11':
+            print("\n" + "=" * 70)
+            print("🤖 ЗАПУСК: Discover Agent")
+            print("=" * 70)
+            run_script('discover_agent')
+            input("\nНажмите Enter для продолжения...")
+
         else:
-            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-10 или 'e' для выхода.")
+            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-11 или 'e' для выхода.")
             input("Нажмите Enter для продолжения...")
 
 
