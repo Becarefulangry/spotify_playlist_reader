@@ -1,224 +1,357 @@
-## SUMMARY.md v3.24
+# 📋 САММАРИ ПРОЕКТА Spotify Playlist Reader — v3.25 (для нового чата)
 
-```markdown
-# 📋 САММАРИ ПРОЕКТА Spotify Playlist Reader — v3.24
-
-**Дата обновления:** 2026-12-13 (сессия 29: Paul Weller dedup, clean_playlist v1.1/v1.2)
-**Заменяет:** v3.23 от 2026-12-12
-
-> 🆕 **Для нового чата:** в саммари **нет полного кода**. **Запроси у пользователя** файлы по выбранной задаче — см. §13. Формат запроса: «вставь файл(ы) целиком».
+**Дата:** 2026-12-13  
+**Состояние:** сессия 29 закрыта, коммит `e092bd9` запушен.  
+**Заменяет:** v3.24 (в репозитории; пользователь сам дополнял §17 и банк идей).  
+**Для нового чата:** в саммари **нет полных скриптов**. Запроси у пользователя нужные файлы целиком. Формат запроса: «вставь файл(ы) целиком».
 
 ---
 
 ## 0. TL;DR на следующую сессию
 
-**Состояние после сессии 29:**
+### Текущий приоритет (обновлён пользователем)
 
-### Discover (обновлено)
-- `discover_filters.py` **v3.11** — `deduplicate_tracks` без длительности: ключ `(artist, name)`, дубли схлопываются гарантированно. `DURATION_TOLERANCE_MS` оставлен, но не используется.
-- `discover_config.py` v3.9, `discover_playlist.py` v3.11, `discover_artist.py` v4.4 — без изменений.
+1. **🆕 `artist_album_list.py`** — список `артист: альбом`, проверка БД, дедуп, выгрузка в плейлист.
+2. **🆕 `discover_agent.py`** — автоматизация Discover: сбор в кэш → список имён плейлистов → выгрузка.
+3. **Авто-фильтр промо-синглов** — отложенная идея.
+4. **Classical track limit 200 (y/n)** — отложено.
+5. **Compliance Spotify Developer Terms** — дедлайн **2027-01-07**.
+6. **`album_type` + `_collapse_album_versions`** — **февраль 2027** (ждём данные).
 
-### Clean Playlist (обновлено)
-- **`clean_playlist.py` v1.2** — столбец `Альбом` (28 симв.), исключение треков из удаления по номерам, word-AND + fuzzy per-word поиск плейлиста.
+### Что уже готово
 
-### Bands / Classical
-- Без изменений. `bands_flow.py` v1.1, `bands_config.py` v2.4.2, `bands_db.py` v1.1, `classical_*` v5.x.
+- `discover_filters.py` **v3.11** — дедуп по `(artist, name)` без длительности; Paul Weller-дубли закрыты.
+- `clean_playlist.py` **v1.2** — столбец «Альбом», исключения по номерам, word-AND + fuzzy поиск плейлиста.
+- `.bak` в `scripts/` удалены, в git не были, коммит не нужен.
+- `CHANGELOG.md` содержит `[v3.24]`; `SUMMARY.md` v3.24 в репозитории.
+- Git: `main` = `origin/main`, последний коммит `e092bd9`.
 
-### БД
-- `release_year` — **75.4%** (378,371 / 501,567).
-- `album_type` — **0.65%** (3,245 / 501,567). `_collapse_album_versions` с `album_type` — **февраль 2027**.
+### Что запросить первым делом для `artist_album_list.py`
 
-### Инфраструктура
-- `scripts/` — **уборка `.bak` файлов** (сессия 29, после SUMMARY).
-- CHANGELOG.md обновлён (v3.24).
+1. `scripts/bands_spotify.py` — v2.3.0.
+2. `scripts/discover_playlist.py` — v3.11.
+3. `utils/db_cache.py`.
+4. `core/spotify_client.py`.
+5. `main.py` — v4 (куда добавить пункт меню).
 
-**🎯 Следующая активная задача — `.bak` уборка в `scripts/`.**
+Опционально:
+- `scripts/artist_search.py` — v1.0.
+- `scripts/discover_filters.py` — v3.11.
+- `scripts/bands_config.py` — v2.4.2.
 
-`.bak` файлы больше не нужны — git хранит историю. Удалить все `*.bak`, `*.bak.*`.
-
-**Порядок для нового чата:**
-1. **Запросить `scripts/` (ls) и `.gitignore`** — проверить, что `.bak` уже в ignore.
-2. **Удалить `*.bak`, `*.bak.*`** — `find scripts/ -name "*.bak*" -delete`.
-3. **Коммит** — если `.bak` не в git, коммит не нужен. Если были в git — `git rm --cached`.
-
-**Банк задач:** Compliance (до 07.01.2027), `album_type` + collapse (февраль 2027), Classical track limit 200 (отложено).
-
----
-
-## 1. Что сделано в сессии 29
-
-### 1.1. Paul Weller — дубли схлопнуты (`discover_filters.py` v3.11) — закрыт
-
-**Проблема:** `deduplicate_tracks` v3.10 использовал `abs(d1 - d2) <= DURATION_TOLERANCE_MS` (2000). У сборников `Paul Weller (Deluxe Edition)` / `Above The Clouds - Album / Single Version` (4:12 vs 4:14) реальная разница `duration_ms` была **2000+** (например 252100 vs 254500 = 2400) → не схлопывалось.
-
-**Решение v3.11:**
-- Ключ дедупа — `(normalize_artist(artists[0]), normalize_artist(name))`.
-- **Длительность игнорируется** — если ключи совпадают, второй трек отбрасывается.
-- `DURATION_TOLERANCE_MS = 2000` оставлен для будущего, но не используется.
-
-**Тест (Paul Weller):** 7 дублей (`Uh Huh Oh Yeh!`, `Round & Round`, `Above The Clouds`, `Into Tomorrow`, `Amongst Butterflies`, `The Strange Museum`, `Bitterness Rising`) схлопнулись. Уникальные (medley `Amongst Butterflies / Arrival Time`, `Kosmos - Edited`, `Into Tomorrow - Demo`, `Here's A New Thing`, `That Spiritual Feeling - Instrumental`, `Arrival Time`, `Fly On The Wall`, `Always There To Fool You`) сохранены. Копилка: 465 → 452 (−13).
-
-**Риск:** если у артиста есть два **разных** трека с одинаковым именем (например `Intro` 30 сек и `Intro` 1:10) — схлопнутся. Для Paul Weller таких нет. Если появится — вернуть `DURATION_TOLERANCE_MS = 4000` (или выше).
-
-### 1.2. `clean_playlist.py` v1.1 — столбец «Альбом» + исключения — закрыт
-
-**Проблема:** в списке удаляемых треков не было альбома. Пользователь не мог отличить live-версию из нового альбома от старой live-версии с тем же именем.
-
-**Решение:**
-- В `format_track_for_display` добавлен столбец `Альбом` (28 символов, обрезка `...`, `—` если пусто).
-- Нумерация `[idx+1:4]` (было `:3` — переполнялось >999).
-- `TABLE_WIDTH` — 169.
-- После списка — ввод номеров исключений через запятую, Enter = удалить все.
-- `confirm_action` возвращает `list[tuple]` (финальные к удалению) или `None` (отмена).
-- `clean_playlist_by_id` обрабатывает новый возврат.
-
-**Тест:** плейлист `Retro Sout — Discover Artists` (530 треков), 1 прослушанный. Исключение `222` → «Исключено: 1, Будет удалено 0», «Ничего не будет удалено». ✅
-
-### 1.3. `clean_playlist.py` v1.2 — word-AND + fuzzy поиск — закрыт
-
-**Проблема:** подстрочный поиск `query_lower in name.lower()`. `retro soul` не находил `Retro Sout — Discover Artists` (опечатка `Soul`/`Sout`).
-
-**Решение:**
-- `_search_playlists(playlists, query)` — все слова query (длина ≥ 2) должны найтись в имени:
-  - точная подстрока в полном имени, **или**
-  - fuzzy-совпадение с одним из слов имени (`SequenceMatcher`, порог **0.85** для ≥7 символов, **0.75** для <7; пропуск пар с разницей длины > 2).
-- `_is_fuzzy_word(word, candidates)` — реализация per-word fuzzy.
-
-**Тест:** `retro soul` → `Retro Sout — Discover Artists` (нашёлся). `retro sout` (с опечаткой) → тоже нашёлся.
-
-### 1.4. Recap сессии 28 (2026-12-12)
-
-- Remix-фильтр (`discover_filters.py` v3.9, `discover_artist.py` v4.1).
-- 5-й режим «Всё сразу + ремиксы» (`discover_config.py` v3.9, `discover_artist.py` v4.2).
-- Описание плейлиста (`discover_playlist.py` v3.10/v3.11, `discover_artist.py` v4.3/v4.4).
-- Фикс `Enter=200` (`discover_playlist.py` v3.11).
-- Dedup ±2000 (`discover_filters.py` v3.10) — заменён в сессии 29 на v3.11 (без длительности).
-
-### 1.5. Recap сессии 27–28 — Paul Weller
-
-- `discover_playlist.py` v3.9 → v3.11.
-- `discover_artist.py` v4.0 → v4.4.
-- `discover_filters.py` v3.8 → v3.10 (затем v3.11).
-
-### 1.6. Recap сессии 26
-
-- Git-инфраструктура, README.md, CHANGELOG.md, SUMMARY.md.
-- `release_year` в БД → в код.
+**Формат запроса:** «Пришли целиком: `bands_spotify.py` (v2.3.0), `discover_playlist.py` (v3.11), `db_cache.py`, `core/spotify_client.py`, `main.py`».
 
 ---
 
-## 2. Структура проекта (полная)
+## 1. Что это за проект
 
-**25 плоских модулей в `scripts/` + core + utils + main.py.**
+**Spotify Playlist Reader** — CLI на Python 3, точка входа `main.py` (интерактивное меню 1–9). Работает с Spotify через `spotipy`, с локальной PostgreSQL-БД Last.fm (`public.scrobbles`).
 
-### 2.1. Bands (7 модулей)
+**Три основных направления:**
+- **Bands** — напоминание о забытых альбомах (`bands_*`).
+- **Discover** — плейлисты непрослушанных треков артиста (`discover_*`).
+- **Classical** — постепенное проникновение в классику (`classical_*`).
 
-| Файл | Версия |
-|---|---|
-| `bands_config.py` | v2.4.2 (SQL с `MAX(release_year)`) |
-| `bands_db.py` | v1.1 (`release_year` в `cand`) |
-| `bands_cache.py` | — |
-| `bands_spotify.py` | v2.3.0 |
-| `bands_dialogs.py` | v2.4.0 |
-| `bands_flow.py` | v1.1 (`db_release_year` в matched) |
-| `bands_reminder.py` | v2.6.0 |
+**Плюс общие пункты меню:**
+1. Очистка плейлиста от прослушанных треков — `clean_playlist.py`.
+2. Поиск/удаление дубликатов — `dedup_playlist.py`.
+3. Жанровый анализ — `genre_analysis.py`.
+4. Статистика кэша — в `main.py`.
+5. Очистка кэша — в `main.py`.
+6. Восстановление из бэкапа — `restore_backup.py`.
 
-**Точка входа:** `scripts/bands_reminder.py` (`main()`).
+**Проект private, один автор, внешние контрибьюторы не планируются.** Git-репозиторий: `https://github.com/Becarefulangry/spotify_playlist_reader`.
 
-### 2.2. Discover (7 модулей)
+---
 
-| Файл | Версия | Что содержит |
+## 2. Текущие версии файлов
+
+### Bands (7 модулей)
+
+| Файл | Версия | Роль |
 |---|---|---|
-| `discover_config.py` | v3.9 | константы, `DISCOGRAPHY_MODES` (5 режимов) |
+| `bands_config.py` | **v2.4.2** | Пути, лимиты, регексы, `normalize`, `album_matches`, `is_low_priority_album`, `extract_artist_id` (URL/22 base62), `get_artist_id`, `get_artist_linked`, `resolve_include_singles`, `get_linked_summary`, `migrate_urls_to_ids`, `filter_artists`, `_ordered_dict`, `_format_one_line`, `dump_bands_json`, SQL с `MAX(release_year)` |
+| `bands_db.py` | **v1.1** | `query_db_for_artist` — возвращает `release_year` в `cand` |
+| `bands_cache.py` | — | `album_lookup.json`: `load/save/clear`, `make_cache_key`, `cache_lookup/store_skip/store_no_match/store_match` |
+| `bands_spotify.py` | v2.3.0 | `_api_tick/reset`, `_format_api_line`, `_call_with_429_retry` (fast-fail >300с), `find_album_on_spotify(include_singles)`, `get_track_info`, `update_playlist_description` |
+| `bands_dialogs.py` | v2.4.0 | `PRIORITY_LABELS`, `ask_single_decision` (y/n/a/s), `_ask_int`, `_ask_priorities`, `_format_artist_preview`, `print_groups/priorities`, `build_args_interactive` |
+| `bands_flow.py` | **v1.1** | `_collect_bundle_artists`, `_collapse_album_versions`, `process_artist` (`db_release_year` в matched), `_apply_names` |
+| `bands_reminder.py` | v2.6.0 | `main()`, `save_last_run`, `_entry_label`, `_print_matched`; импортирует из `bands_flow` |
+
+### Discover (7 модулей)
+
+| Файл | Версия | Роль |
+|---|---|---|
+| `discover_config.py` | **v3.9** | Константы, `DISCOGRAPHY_MODES` (5 режимов), pure-утилиты |
 | `discover_storage.py` | v3.8 | `load/save_study_progress`, `load/save_discover_results` |
-| `discover_filters.py` | **v3.11** | live, deluxe, remix, `filter_solo_tracks`, `deduplicate_tracks` (без длительности), `prune_short_tracks`, `apply_batch_direction` |
-| `discover_dialogs.py` | v3.8 | `ask_*`, `print_*` |
-| `discover_playlist.py` | v3.11 | `find_existing_playlist`, `_upload_track_uris`, `add_tracks_to_playlist`, `append_tracks_to_playlist`, `clear_playlist`, `prompt_for_playlist_id`, `_ask_playlist_action`, `update_playlist_description`, `create_or_update_playlist` |
+| `discover_filters.py` | **v3.11** | Live, deluxe, remix (`prune_remixes`), `filter_solo_tracks`, `deduplicate_tracks` (без длительности), `prune_short_tracks`, `apply_batch_direction` |
+| `discover_dialogs.py` | v3.8 | `ask_live_filter`, `print_grouping_report`, `ask_filter_mode`, `ask_batch_direction`, `print_discover_refresh_report`, `print_tracks_table` |
+| `discover_playlist.py` | **v3.11** | `find_existing_playlist`, `_upload_track_uris`, `add_tracks_to_playlist` (без дедупа), `append_tracks_to_playlist` (с дедупом), `clear_playlist`, `prompt_for_playlist_id`, `_ask_playlist_action`, `update_playlist_description`, `create_or_update_playlist` (metadata) |
 | `discover_flow.py` | v1.0 | `refresh_discover_results`, `handle_all_processed` |
-| `discover_artist.py` | v4.4 | точка входа: `main()`, `_FILTER_LABELS`, `_DIRECTION_LABELS`, `mode_short` |
+| `discover_artist.py` | **v4.4** | Точка входа: `main()`, `_FILTER_LABELS`, `_DIRECTION_LABELS`, `mode_short` |
 
-**Точка входа:** `scripts/discover_artist.py` (`main()`).
-
-### 2.3. Classical (5 модулей)
+### Classical (5 модулей)
 
 | Файл | Версия |
 |---|---|
 | `classical_config.py` | v5.0 |
 | `classical_storage.py` | v5.0 |
-| `classical_playlist.py` | v5.1 |
+| `classical_playlist.py` | v5.1 (фикс `[2] Заменить`) |
 | `classical_dialogs.py` | v5.0 |
-| `classical_discover.py` | v5.1 |
+| `classical_discover.py` | v5.1 (`find_artist` в `artist_search`) |
 
-**Точка входа:** `scripts/classical_discover.py` (`main()`).
+### Прочие скрипты
 
-### 2.4. Другие скрипты (меню 1–6)
-
-| Файл | Версия | Что содержит |
+| Файл | Версия | Роль |
 |---|---|---|
-| `clean_playlist.py` | **v1.2** | столбец «Альбом», исключения, word-AND + fuzzy поиск |
-| `dedup_playlist.py` | — | (не трогали) |
-| `genre_analysis.py` | — | (не трогали) |
-| `restore_backup.py` | — | (не трогали) |
 | `artist_search.py` | v1.0 | `find_artist(reader)` — общий для discover и classical |
+| `clean_playlist.py` | **v1.2** | Столбец «Альбом», исключения, word-AND + fuzzy поиск |
+| `dedup_playlist.py` | — | Не трогали |
+| `genre_analysis.py` | — | Не трогали |
+| `restore_backup.py` | — | Не трогали |
 
-### 2.5. Core + Utils
+### Utils
 
-**`main.py`** (корень) — точка входа, `run_script()`, `input_helpers.patch()`.
-**`core/spotify_client.py`** — `SpotifyPlaylistReader`.
-**`utils/`:**
-- `console.py` v1.0 (`con`), `console_colors.py` v1.0 (`cc`). **Не унифицировать.**
-- `input_helpers.py` v1.2 (`_MULTI_CHOICE_PROMPT`).
-- `artist_utils.py` v3.3, `artist_cache.py` v3.3, `db_cache.py`, `progress_bar.py`, `spotify_client.py`, `playlist_cache.py`.
-
-### 2.6. Инфраструктура (корень, git)
-
-- `README.md`, `CHANGELOG.md`, `SUMMARY.md`.
-- `.gitignore`, `.env.example`, `requirements.txt`.
-- `data/bands_to_listen.json`.
+- `utils/console.py` v1.0 (`con`) — для discover/classical.
+- `utils/console_colors.py` v1.0 (`cc`) — для bands. **Не унифицировать.**
+- `utils/input_helpers.py` **v1.2** — monkey-patch `builtins.input`: `_YN_PROMPT` + `_MULTI_CHOICE_PROMPT`, меню-режим ЙЦУКЕН→QWERTY (`у → e`).
+- `utils/artist_utils.py` v3.3, `artist_cache.py` v3.3, `db_cache.py`, `progress_bar.py`, `spotify_client.py`, `playlist_cache.py`.
 
 ---
 
-## 3. Bands: логика `process_artist` (v2.6.0 + v1.1, в `bands_flow.py`)
+## 3. БД и данные
 
-См. v3.23 §3. Не изменилось.
+### PostgreSQL `public.scrobbles`
 
----
+Схема: **`id, artist, album, track, play_date, release_year`**.
 
-## 4. Bundle + collapse
+`album_type` **пока нет** (нужен для будущего collapse).
 
-См. v3.23 §4.
+### Заполнение (на 2026-12-13)
 
-**`_collapse_album_versions` с `release_year`** — **февраль 2027** (ждём `album_type` > 50%).
+| Поле | Заполнено | % |
+|---|---|---|
+| `release_year` | 378,371 / 501,567 | **75.4%** |
+| `album_type` | 3,245 / 501,567 | **0.65%** |
+| `isrc`, `primary_artist_id`, `album_id`, `track_id` | 3,245 | 0.65% |
 
----
+**Пайплайн заполнения** идёт параллельно в другом чате: **MusicBrainz → Deezer → Discogs → Spotify**. Не наш чат. `sync_lastfm.py` (neighbor) ходит в `/v1/me/player/recently-played` — **не наш endpoint**, у соседа отдельный clientID для backfill. Наши 732/день и его 1560 search/день — разные пулы.
 
-## 5. Кэш `album_lookup.json`
+**Вывод:** `release_year` в 75.4% уже можно показывать, но `_collapse_album_versions` с `release_year` **нельзя** — нужен `album_type`. **Февраль 2027.**
 
-**1662 записи.** Не менялся в сессии 29.
+### Кэши
 
-**Список `skip_reason`:** см. v3.23 §5.
+| Путь | Что | В git? |
+|---|---|---|
+| `data/bands_to_listen.json` | Список артистов + бандлы | **да** |
+| `cache/playlist_cache.json`, `cache/playlists_cache.json` | Кэш плейлистов Spotify | нет |
+| `cache/artist_info/`, `cache/artist_albums/`, `cache/album_tracks/` | ArtistCache | нет |
+| `cache/bands_reminder/album_lookup.json` | Кэш решений bands (**1662 записи**) | нет |
+| `cache/bands_reminder/last_run.json` | Отчёт последнего прогона bands | нет |
+| `cache/classical_progress/` | Прогресс classical | нет |
+| `.spotify_cache` | OAuth-токены Spotify | **НЕТ (секрет)** |
 
----
-
-## 6. `data/bands_to_listen.json`
-
-**121 enabled / 125 записей.** Формат — canonical order + multi-line linked.
-
-**Arctic Monkeys:** `include_singles: false` — намеренно (пользователь).
-
----
-
-## 7. API-бюджет
-
-**38/500 (7%)** на 2026-12-13.
-
-**Правило:** ~350/500 в день.
-
-**Реальный usage** (dashboard Spotify, неделя 2026-12-03 → 09): 5,123 / 7 дней ≈ **732/день**, без 429.
+`cache/` **не удалять** — это экономия API. Точечно — `--clear-cache`.
 
 ---
 
-## 8. Плейлисты
+## 4. Bands: логика и текущее состояние
+
+### `process_artist` (v2.6.0 + v1.1, в `bands_flow.py`)
+
+1. `_collect_bundle_artists` — parent + enabled linked, резолв имён.
+2. `query_db_for_artist` для каждого → `all_candidates` (с `release_year`).
+3. `_collapse_album_versions` — группировка по `(artist_id, normalize(album))`, MAX(`last_play`). **`release_year` не используется** (нужен `album_type`).
+4. Сортировка по `(last_play, album) ASC`.
+5. Цикл до первого matched (кэш / свежий поиск / синглы / `is_low_priority_album` / return).
+6. `matched['db_release_year']` — int или None.
+
+**Bundle = 1 слот:** один matched на parent + все enabled linked. Matched может быть от solo (`linked_to`).
+
+### JSON `data/bands_to_listen.json`
+
+**121 enabled / 125 записей.** Формат: canonical order + multi-line `linked`.
+
+Схема top-level: `{name, enabled, group, priority, include_singles, url, id, linked}`.  
+Solo: `{name, enabled, include_singles, url, id}`.
+
+**Arctic Monkeys:** `include_singles: false` — **намеренно**, не восстанавливать. `linked` (Alex Turner, Miles Kane, The Last Shadow Puppets) восстановлен.
+
+**2 бага данных:** St. Vincent (P8, URL в `name`), The White Stripes (P8 дубль). Пользователь сам — возможно, уже сделал.
+
+### Кэш `album_lookup.json`
+
+**1662 записи.** `version=1`.
+
+`skip_reason`: `'сингл (album_type)'`, `'live-альбом'`, `'саундтрек'`, `'демо/ауттейки'`, `'все треки ремиксы'`, `'сингл'`, `'сингл (manual skip)'`, `'no_spotify_match'`, `null` (matched).
+
+Инвалидация: только `'сингл (album_type)'` + `include_singles=True` + `total_tracks>=2`. `no_spotify_match` не инвалидируется.
+
+`single_manual='include'` — «взять всегда».
+
+---
+
+## 5. Discover: логика и текущее состояние
+
+### 5 режимов (`discover_config.py` v3.9)
+
+- `[1]` Только студийные (album, без live, без remix, `group_versions`)
+- `[2]` Синглы/EP/компиляции (single+compilation, без live, без remix, `group_versions`)
+- `[3]` Только live (album+single+compilation, только live, без remix, `group_versions`)
+- `[4]` Всё сразу (album+single+compilation, без live, без remix)
+- `[5]` Всё сразу + ремиксы (`include_remixes: True`)
+
+### Pipeline в `main()`
+
+`find_artist` → `db_cache` → `artist_cache.get_artist_albums` → live-фильтр → `group_versions` → sort по году → `refresh_discover_results` → если `remaining` пусто → `handle_all_processed` → `ask_filter_mode` → `ask_batch_direction` → `batch_size` → `apply_batch_direction` → цикл: `get_album_tracks` → `filter_solo_tracks` → `prune_remixes` (если не `[5]`) → догрузка артистов → проверка по БД → `deduplicate_tracks` → save → итог → `create_or_update_playlist(..., metadata=...)`.
+
+### `deduplicate_tracks` v3.11 — ключевое
+
+- Ключ: `(normalize_artist(artists[0]), normalize_artist(name))`.
+- **Длительность игнорируется.**
+- Порядок сохраняется, первый встреченный остаётся.
+- `DURATION_TOLERANCE_MS = 2000` оставлен, но не используется.
+
+**Почему:** v3.10 с tolerance ±2000 не покрывал реальную разницу у сборников (Paul Weller `Above The Clouds` 4:12 vs 4:14, `duration_ms` могла отличаться на 2400+). v3.11 схлопывает гарантированно.
+
+**Риск:** два **разных** трека с одинаковым именем (например `Intro` 30 сек и `Intro` 1:10) схлопнутся. Для артистов с таким паттерном — вернуть tolerance 4000+ осознанно.
+
+### `update_playlist_description` v3.11
+
+- Одна строка через `" · "`, **без `\n`** (Spotify возвращает 400 Bad Request).
+- Лимит **300 символов**, truncate с `...`.
+- Формат: `[mode_key] mode_short · Фильтр: [N] ... · Порядок: [N] ... · Партия: processed/total · Заливка: Заменить / +N (проп. M) · Треков: N · 🔄 YYYY-MM-DD HH:MM`.
+- Имя артиста **не дублируется** — оно в названии плейлиста.
+- Вызывается после `PlaylistCache().save_playlist_tracks(...)`, только если `metadata` передан.
+
+### `Enter=200` фикс (v3.11)
+
+```python
+if not limit_input:
+    tracks = tracks[:DEFAULT_TRACK_LIMIT]
+    print(con.ok(f"✅ Отобрано {len(tracks)} (по умолчанию)"))
+```
+
+Не возвращать `if limit_input:` — пустой Enter не применял лимит.
+
+### `discover_playlist.py` v3.11
+
+- `_upload_track_uris` — общая заливка.
+- `add_tracks_to_playlist` — **без дедупа** (после clear / пустой).
+- `append_tracks_to_playlist` — **с дедупом** по URIs.
+- `_ask_playlist_action` — 3-way `[1] Дополнить / [2] Заменить / [3] Отменить`, Enter=1.
+- `find_existing_playlist` — среди owned.
+- `prompt_for_playlist_id` — ручной ввод ссылки (нет scope `playlist-modify-private`, `user_playlist_create` = 403).
+- `update_playlist_description` — см. выше.
+
+### `refresh_discover_results` / `handle_all_processed`
+
+Вынесены в `discover_flow.py` v1.0.
+
+### `find_artist`
+
+Вынесен в `artist_search.py` v1.0 — общий для discover и classical.
+
+---
+
+## 6. Clean Playlist: v1.1 / v1.2
+
+### v1.1
+
+- `format_track_for_display` — столбец `Альбом` (28 символов, обрезка `...`, `—` если пусто).
+- Нумерация `[idx+1:4]` (было `:3` — переполнялось >999).
+- `TABLE_WIDTH = 169`.
+- После списка — ввод номеров исключений через запятую, Enter = удалить все.
+- `confirm_action` возвращает `list[tuple]` (финальные к удалению) или `None` (отмена).
+- `clean_playlist_by_id` обрабатывает новый возврат.
+- Бэкап — `playlist_cache.create_backup`, `confirm_backup` после успеха.
+
+### v1.2
+
+- `_search_playlists(playlists, query)` — word-AND + fuzzy per-word.
+- Все слова query (длина ≥2) должны найтись:
+  - точная подстрока в полном имени, **или**
+  - fuzzy per-word (`SequenceMatcher`, порог **0.85** для ≥7 символов, **0.75** для <7; пропуск пар с разницей длины >2).
+- `_is_fuzzy_word(word, candidates)`.
+- Пример: `retro soul` → `Retro Sout — Discover Artists` (нашёлся, `soul` ≈ `sout`).
+
+**Коммит `e092bd9`:** 4 файла — `CHANGELOG.md`, `SUMMARY.md`, `clean_playlist.py`, `discover_filters.py`.
+
+---
+
+## 7. Classical: состояние
+
+- `classical_config` v5.0, `classical_storage` v5.0, `classical_playlist` v5.1, `classical_dialogs` v5.0, `classical_discover` v5.1.
+- Live не отсекаем, `appears_on` не используем.
+- `try_create_playlist` убран (403).
+- `DEFAULT_BATCH_SIZE=10`, `MAX_SESSION_API_CALLS=100`.
+- `classical_playlist` v5.1: add без дедупа / append с дедупом; `_clear_playlist`; `_ask_playlist_action` (3-way).
+- Отложено: лимит треков 200 (y/n), `allowed_album_ids`, Bach.
+
+---
+
+## 8. API-бюджет и Spotify
+
+### На 2026-12-13
+
+**38/500 (7%)**. 429 нет.
+
+### Модель
+
+- `DAILY_SOFT_LIMIT=500` — **визуальный счётчик**, не реальный лимит Spotify.
+- Реальный usage (dashboard Spotify, 2026-12-03 → 09): **5,123 / 7 дней ≈ 732/день**, без 429. Personal Tier держит 700–1500/день.
+- При 429 `Retry-After` может быть 3+ часа. Не «ещё чуть-чуть», а стоп.
+- Правило проекта: ~350/500 в день как раннее предупреждение.
+
+### Spotify dashboard
+
+- Application name: `artists_searcher`. Personal Tier. 1 user `anotherc`.
+- `clientId` = `4468135e6acc4590b82a5f58a246e256` — не секрет.
+- Top endpoints за неделю: `/v1/search` 32%, `/v1/playlists/<id>/items` 23%, `/v1/albums/<id>/tracks` 20%, `/v1/me/playlists` 7%, `/v1/playlists/<id>` 6%, `/v1/artists/<id>/albums` 4%, `/v1/me` 4%, `/v1/me/player/recently-played` 4% (**не наш endpoint**), `/v1/artists/<id>` 1%.
+- Neighbor `sync_lastfm.py` использует `recently-played`; `backfill_spotify_meta.py` — `/v1/search`. У соседа отдельный clientID для backfill, чтобы не смешивать лимиты.
+
+### Ограничения Spotify
+
+- `search(limit=10)` — max 10.
+- `artist_albums` — реальный max 10 (проверено 10→50→20→10).
+- `playlist_change_details` **работает без** scope `playlist-modify-private` (описание и содержимое), `user_playlist_create` = 403.
+- **`playlist_change_details` не принимает `\n`** в описании — 400 Bad Request. Только `" · "` / `" | "`, ≤300 символов.
+
+---
+
+## 9. Git и инфраструктура
+
+### Репозиторий
+
+`https://github.com/Becarefulangry/spotify_playlist_reader` — private.
+
+Последний коммит: **`e092bd9`** — `feat: dedup без длительности (v3.11) + clean_playlist v1.1/v1.2 (v3.24)`.  
+До него: `431def1` (v3.23 remix/5-й режим/описание), `48a1af7` (remix+5-й режим, часть 1), `e81f679`/`aecf78f` (docs), `88cfa20`/`1f26dde` (release_year), `2eab7d7` (v3.22).
+
+### `.gitignore`
+
+Исключены: `.env`, `.spotify_cache`, `venv/`, `__pycache__`, `cache/`, `*.bak`, `*.bak.*`, `Summary/`, `*.pyc`, `*.log`, `.vscode/`, `.idea/`.
+
+**`.env.example`, `requirements.txt`, `README.md`, `CHANGELOG.md`, `SUMMARY.md` — в git.**
+
+**`.spotify_cache`** был в первом коммите (ошибка), удалён `git rm --cached`, но **в истории остался**. Репозиторий private — риск минимальный. Если станет публичным — пересоздать репозиторий.
+
+### `.bak`
+
+Удалены из `scripts/` (`find scripts/ -name "*.bak*" -delete`). В git не были. `.gitignore` содержит `*.bak`, `*.bak.*`.
+
+### Git-привычки
+
+- `git config --global core.pager cat` — иначе `less` залипает.
+- `git show --stat HEAD` показывает только последний коммит. Для истории — `git log --oneline --name-only -N` или `git show --stat <hash>`.
+- `git rm --cached $(git ls-files | grep ...)` — **опасно**, может зацепить `.env.example`. Всегда явно.
+- `git reset HEAD` сбрасывает весь staging. Для одного файла — `git restore --staged <файл>`.
+- Перед `git add` — `git status`, проверить, что нет `.env`, `.spotify_cache`, `*.bak`.
+- После push — не делать `--amend` (история запушена). Новый коммит.
+
+---
+
+## 10. Текущие плейлисты
 
 | Плейлист | Треков | Источник |
 |---|---|---|
@@ -227,34 +360,198 @@
 | `Sergei Rachmaninoff — Classical Discover` | 138 | classical v4 |
 | `Suede — Discover Artist` | 56 | discover |
 | `Kaidi Tatham — Discover Artist` | 8 | discover |
-| `Paul Weller — Discover Artist` (`5DHCAEQFuKlkNyLUI8OFAP`) | 200 (после v3.11 — 452 до лимита) | discover (сессия 28–29) |
+| `Paul Weller — Discover Artist` (`5DHCAEQFuKlkNyLUI8OFAP`) | 200 | discover (сессия 28–29; копилка 452, лимит 200) |
 | `Retro Sout — Discover Artists` (`67KwodSK6MTT1f9C7lWlk7`) | 530 | discover |
+
+**Bands LIVE P5** — отложен, дата не назначена; пользователь не помнит, зачем. Не приоритет.
 
 ---
 
-## 9. Что НЕ делать (запреты)
+## 11. Текущие приоритеты (обновлено пользователем)
 
-**Bands / Discover / Classical:** см. v3.23 §9. Не изменилось.
+1. **`artist_album_list.py`** — список `артист: альбом`.
+2. **`discover_agent.py`** — агент по списку артистов.
+3. **Авто-фильтр промо-синглов** — отложенная идея.
+4. **Classical track limit 200 (y/n)** — отложено.
+5. **Compliance Spotify Developer Terms** — до **2027-01-07**.
+6. **`album_type` + `_collapse_album_versions`** — **февраль 2027**.
 
-**Discover (обновление):**
-- **`deduplicate_tracks` v3.11:** НЕ возвращать `DURATION_TOLERANCE_MS` в активную логику без причины. Дедуп по `(artist, name)`. Если понадобится для разных треков с одинаковым именем — поднять tolerance до 4000+, но **осознанно**.
-- **`update_playlist_description`:** НЕ использовать `\n` (Spotify 400). Только `" · "` / `" | "`. Лимит 300 — truncate с `...`.
-- **`Enter=200` фикс:** `if not limit_input: tracks = tracks[:DEFAULT_TRACK_LIMIT]`. Не возвращать `if limit_input`.
-- **`prune_remixes`:** только в режимах `[1]–[4]` (`if not include_remixes`).
-- **`create_or_update_playlist` v3.11:** append/replace разделены. Не сливать обратно.
-- **`refresh_discover_results` / `handle_all_processed`:** в `discover_flow.py`.
-- НЕ пакет `discover/`, НЕ `__init__.py`, НЕ класс-обёртка.
+**St. Vincent / White Stripes P8** и **Bands LIVE P5** — убраны/забыты, не включать в активный план.
+
+---
+
+## 12. Банк идей — детально
+
+### 12.1. `artist_album_list.py` — список (артист | альбом)
+
+**Зачем:** вручную добавить в плейлист конкретные альбомы, не «самый забытый у артиста».
+
+**Вход:** текстовый список:
+```
+* Avalon Emerson: Written Into Changes
+* CA7RIEL / Paco Amoroso: Free Spirits
+* DJ Haram / sha ray: Critical Thot
+* Don Toliver: Octane
+```
+
+**Логика:**
+1. Парсинг: split по первому `:`; `artist` = до, `album` = после. Для `CA7RIEL / Paco Amoroso` — artist = `CA7RIEL / Paco Amoroso`.
+2. Найти альбом в Spotify (`search type=album` + `album_matches`, как в `bands_spotify.find_album_on_spotify`; возможно, адаптировать под multi-artist).
+3. Загрузить треки (`get_album_tracks` / `get_track_info`).
+4. Проверить по БД: `db_cache.is_track_listened_soft_multi(track_name, artists)`.
+5. Только непрослушанные — в плейлист.
+6. Дедуп: `discover_playlist.append_tracks_to_playlist` — не плодить дубли по URIs.
+7. Отчёт: добавлено / пропущено (уже в плейлисте) / не найдено в Spotify.
+
+**Плейлист:** спросить ссылку/имя; если owned — использовать; если ручной — `prompt_for_playlist_id`; если пустой — заполнить.
+
+**Файлы для реализации:** `bands_spotify.py` (v2.3.0), `discover_playlist.py` (v3.11), `db_cache.py`, `core/spotify_client.py`, `main.py`.
+
+**Оценка:** ~1 час. **API:** ~2 на альбом (search + tracks). Список 10 → 20 API.
+
+### 12.2. `discover_agent.py` — «Discover без вопросов»
+
+**Проблема:** пользователь вручную прогоняет Discover Artist для каждого артиста, отвечает на одинаковые вопросы, создаёт плейлисты.
+
+**Этап 1 — сбор в кэш:**
+- Вход: `data/artists_to_discover.json`:
+  ```json
+  {
+    "artists": [
+      "https://open.spotify.com/artist/...",
+      ...
+    ],
+    "mode": "4",
+    "filter_mode": "loose",
+    "batch_direction": "oldest_first",
+    "batch_size": 30
+  }
+  ```
+- Скрипт `discover_agent.py` (пункт меню 10) проходит по списку:
+  - `get_artist_albums` → `get_album_tracks` → `filter_solo_tracks` → `prune_remixes` (если не `[5]`) → `prune_short_tracks` → проверка по БД → собирает в `cache/discover_agent/{artist_id}.json`.
+  - Не создаёт плейлисты, не спрашивает подтверждений.
+  - Прогресс: `[1/10] Radiohead — 12 альбомов, 87 треков`.
+  - Лимит API за сессию.
+- Кэш: `{artist_id, artist_name, collected_at, mode, filter_mode, batch_direction, total_albums, processed_albums, tracks: [...]}`.
+
+**Этап 1.5 — список имён для Spotify:**
+- После сбора скрипт печатает построчно:
+  ```
+  <artist_1> — Discover Artist
+  <artist_2> — Discover Artist
+  ...
+  <artist_N> — Discover Artist
+  ```
+- Пользователь копирует блок и создаёт плейлисты в Spotify вручную (`user_playlist_create` = 403).
+
+**Этап 2 — выгрузка в плейлист:**
+- Пользователь создаёт плейлисты `<artist> — Discover Artist`.
+- Скрипт проходит по `cache/discover_agent/`:
+  - Для каждого артиста: если есть owned-плейлист с именем `<artist> — Discover Artist` → `append_tracks_to_playlist` (дедуп).
+  - Если нет — спросить ссылку или пропустить.
+  - Отчёт: `Radiohead — 87 треков (добавлено 87, пропущено 0)`.
+
+**Что переиспользовать:** `discover_filters` (фильтры, dedup), `discover_playlist.append_tracks_to_playlist`, `discover_flow` (refresh?), `artist_search` (не нужен — есть ссылки), `discover_config` (режимы).
+
+**Риски:**
+- Кэш может стать большим (20 артистов × 100 треков = 2000 записей). Нужен `--clear-cache` для `discover_agent/`.
+- Повторный артист в JSON — перезапись или skip, если кэш свежий.
+- `MAX_SESSION_API_CALLS=100` — как в `discover_artist.py`.
+
+**Оценка:** ~2 часа (этап 1 — 1 ч, этап 1.5 — 10 мин, этап 2 — 30 мин, тесты — 30 мин).  
+**API:** этап 1 — ~15–20 на артиста; 20 артистов → 300–400 API (1 сессия). Этап 2 — 1–2 на артиста.
+
+### 12.3. Авто-фильтр промо-синглов (отложено)
+
+Отличить промо (треки на альбоме) от чистого сингла (B-sides уникальные) через пересечение треков сингла с пулом треков всех matched-альбомов. **Почему отложено:** ломает «первый matched → return», +70 API на артиста, расширение схемы кэша. Ручной review y/n/a/s покрывает.
+
+### 12.4. Classical track limit 200 (y/n)
+
+Отложено, изменение логики. При `batch=10` с операми легко 300+ треков. Нужно «не больше 200, пауза/продолжить (y/n)».
+
+---
+
+## 13. Compliance Spotify Developer Terms
+
+**Обновлены 2026-12-08. Дедлайн для существующих приложений: 2027-01-07.**
+
+**Что проверить:**
+- Кэш метаданных (TTL 30 дней) — разрешён?
+- Rate limits Personal Tier.
+- Требования к атрибуции (в README/UI).
+- Если Terms ужесточают кэш — сократить TTL / добавить `--clear-cache` в инструкцию.
+- Если Terms ужесточают rate limits — снизить `MAX_SESSION_API_CALLS`, `DEFAULT_BATCH_SIZE`.
+
+**Файлы:** `README.md`, `bands_config.py` (v2.4.2), `artist_cache.py` (v3.3), `utils/artist_utils.py` (v3.3).  
+**Оценка:** ~1 час.
+
+---
+
+## 14. Уроки и запреты (полный банк)
+
+### Уроки
+
+- **`builtins.input` может быть monkey-patch'нут.** «Не понял «a»» — в `input_helpers._YN_PROMPT`, не в `.pyc`. Фикс — `_MULTI_CHOICE_PROMPT`.
+- **Широкие regex — источник тихих багов.** `_YN_PROMPT` матчил `"Выбор (y/n/a/s): "`.
+- **Не верить, что фикс сработал, если совпал с другой операцией.** Сессия 21: `rm __pycache__` «помог» случайно, настоящая причина — `input_helpers`.
+- **`inspect.getsource` показывает `.py`, runtime идёт в `.pyc`.** С `python3 -B` проблема исключена.
+- **`from utils import console as con`, не `from utils.console import con`.**
+- **Проверка импорта из `scripts/` — только из корня** с `sys.path.insert(0, '.')` + `sys.path.insert(0, 'scripts')`.
+- **`[2] Заменить` в classical:** add без дедупа / append с дедупом.
+- **Рефакторинг = раскладка, не переписывание.** Копируй весь блок импортов как был.
+- **`--normalize-json` идемпотентен.**
+- **Bundle = 1 слот** (сессия 23).
+- **Collapse (сессия 24):** `_collapse_album_versions` по `normalize(album)`, MAX(`last_play`).
+- **Рефакторинг bands_reminder → bands_flow (сессия 24).**
+- **`find_artist` в `artist_search.py` (сессия 25).**
+- **`refresh_discover_results` в `discover_flow.py` (сессия 25).**
+- **Git-гигиена (сессия 26):** `.gitignore` до `git add`; секреты (`.env`, `.spotify_cache`) никогда в git; `git status` перед `git add`; `git show --stat HEAD` показывает только последний коммит; `git rm --cached $(...)` опасен.
+- **`release_year` в БД и в коде (сессия 26).**
+- **Remix-фильтр (сессия 28):** `_REMIX_HINT`, `prune_remixes` после `filter_solo_tracks`, до БД.
+- **5-й режим (сессия 28):** `include_remixes: True` в `DISCOGRAPHY_MODES['5']`; условие `if not include_remixes`.
+- **Описание плейлиста (сессия 28):** Spotify **не принимает `\n`** — 400. Только `" · "` / `" | "`, truncate ≤300.
+- **`Enter=200` (сессия 28):** пустой `Enter` не применял `DEFAULT_TRACK_LIMIT` (`if limit_input:` False при пустой строке).
+- **`deduplicate_tracks` v3.11 (сессия 29):** tolerance ±2000 не покрывал реальную разницу у сборников (Paul Weller `Above The Clouds` 4:12 vs 4:14 — 2000+ мс). Дедуп по `(artist, name)` без длительности. Риск: разные треки с одинаковым именем схлопнутся; для таких — tolerance 4000+.
+- **`clean_playlist` v1.1 (сессия 29):** столбец `Альбом` — контекст; исключения через номера — проще, чем TUI/чекбоксы.
+- **`clean_playlist` v1.2 (сессия 29):** подстрочный поиск не находит опечатки (`Soul`/`Sout`). word-AND + fuzzy per-word (`SequenceMatcher` 0.75/0.85).
+- **Формат изменений — только полные файлы, не патчи.**
+
+### Запреты
+
+**Bands:**
+- НЕ менять `main.py`, регексы, порядок в `is_low_priority_album`.
+- НЕ убирать `--max-artists 50`, `ALBUM_MATCH_THRESHOLD=0.85`, `search(limit=10)`.
+- НЕ трогать The Beatles, НЕ перезаписывать JSON вручную (только `--normalize-json`).
+- НЕ запускать LIVE без cached-прогона, НЕ превышать ~350 API/день.
+- НЕ инвалидировать `no_spotify_match`, НЕ возвращать `[main_album] + approved_singles`.
+- Bundle: solo без `group`/`priority`; disabled solo — не включать.
+- **Collapse:** не менять `normalize` без решения; `release_year` в `_collapse_album_versions` — только после `album_type` в БД (февраль 2027).
+- **`release_year` в коде:** не использовать в логике, пока данных <50% и нет `album_type`.
+
+**Discover / Classical:**
+- НЕ менять порядок в `main()`: `live → group → sort → refresh → batch`.
+- НЕ возвращать `try_create_playlist` (403).
+- НЕ включать `appears_on` для классики.
+- НЕ менять `MAX_SESSION_API_CALLS=100`, `DEFAULT_BATCH_SIZE=30`, `DEFAULT_TRACK_LIMIT=200`, `MIN_TRACK_DURATION_MS=31000`.
+- `create_or_update_playlist` (discover v3.11) — append/replace разделены. Не сливать обратно.
+- **Описание плейлиста:** НЕ использовать `\n`; только `" · "` / `" | "`, ≤300.
+- **`DURATION_TOLERANCE_MS`:** не возвращать в активную логику без причины. Дедуп по `(artist, name)`.
+- **`prune_remixes`:** только `[1]–[4]`.
+- **`Enter=200`:** `if not limit_input: tracks = tracks[:DEFAULT_TRACK_LIMIT]`. Не возвращать `if limit_input`.
+- НЕ пакет `classical/`, НЕ `__init__.py`, НЕ класс-обёртка.
+- `refresh_discover_results` / `handle_all_processed` — в `discover_flow.py`.
+- Точка входа classical — `scripts/classical_discover.py::main()`.
 
 **Clean Playlist:**
-- **НЕ убирать бэкап** — создаётся до удаления, `status='pending'`, `confirm_backup` после успеха.
-- **НЕ убирать исключения** — номера через запятую, Enter = все.
-- **Поиск:** word-AND + fuzzy per-word. НЕ возвращать подстрочный `if query in name` — не находит опечатки.
-- **`TABLE_WIDTH = 169`** — не менять без пересчёта столбцов.
+- НЕ убирать бэкап (`status='pending'`, `confirm_backup` после успеха).
+- НЕ убирать исключения (номера через запятую, Enter = все).
+- НЕ возвращать подстрочный поиск — word-AND + fuzzy.
+- `TABLE_WIDTH = 169` — не менять без пересчёта.
 
-**Инфраструктура (git):**
-- **НЕ коммитить** `.env`, `.spotify_cache`, `*.key`, `*.pem`, `secrets.json`.
-- **НЕ удалять** `cache/` — экономия API.
-- **`.bak` файлы — удалить из `scripts/`** (сессия 29).
+**Инфраструктура:**
+- НЕ коммитить `.env`, `.spotify_cache`, `*.key`, `*.pem`, `secrets.json`.
+- НЕ удалять `cache/` — экономия API.
+- `.bak` — удалить из `scripts/`; в git не были.
 
 **Общее:**
 - НЕ смешивать рефакторинг с изменением логики.
@@ -265,295 +562,137 @@
 
 ---
 
-## 10. Уроки (полный банк, дополнено)
+## 15. Что запросить у пользователя для следующего чата
 
-- **`builtins.input` может быть monkey-patch'нут.**
-- **Широкие regex — источник тихих багов.**
-- **Не верить, что фикс сработал, если совпал с другой операцией.**
-- **`inspect.getsource` показывает `.py`, runtime идёт в `.pyc`.**
-- **`from utils import console as con`, не `from utils.console import con`.**
-- **Проверка импорта из `scripts/` — только из корня** с `sys.path.insert`.
-- **`[2] Заменить` в classical:** add без дедупа / append с дедупом.
-- **Рефакторинг = раскладка, не переписывание.**
-- **`--normalize-json` идемпотентен.**
-- **Bundle = 1 слот (сессия 23).**
-- **Collapse (сессия 24):** `_collapse_album_versions` по `normalize(album)`, MAX(`last_play`).
-- **Рефакторинг bands_reminder → bands_flow (сессия 24).**
-- **`find_artist` в `artist_search.py` (сессия 25).**
-- **`refresh_discover_results` в `discover_flow.py` (сессия 25).**
-- **Git-гигиена (сессия 26).**
-- **`release_year` в БД и в коде (сессия 26).**
-- **`git show --stat HEAD` показывает только последний коммит.**
-- **`git rm --cached $(...)` опасен.**
-- **Remix-фильтр (сессия 28):** `_REMIX_HINT`, `prune_remixes` после `filter_solo_tracks`.
-- **5-й режим (сессия 28):** `include_remixes: True` в `DISCOGRAPHY_MODES['5']`.
-- **Описание плейлиста (сессия 28):** Spotify **не принимает `\n`** — 400. Только `" · "` / `" | "`, truncate ≤300.
-- **`Enter=200` (сессия 28):** пустой `Enter` не применял `DEFAULT_TRACK_LIMIT` (`if limit_input:` False при пустой строке).
-- **🆕 `deduplicate_tracks` v3.11 (сессия 29):** tolerance ±2000 мс не покрывал реальную разницу у сборников (Paul Weller `Above The Clouds` 4:12 vs 4:14 — 2000+ мс). Дедуп по `(artist, name)` без длительности. Риск: разные треки с одинаковым именем схлопнутся. Для артистов с таким паттерном — tolerance 4000+.
-- **🆕 `clean_playlist` v1.1 (сессия 29):** столбец `Альбом` — контекст для решения «удалять или нет». Исключения через номера — проще, чем TUI/чекбоксы, работает в любом терминале.
-- **🆕 `clean_playlist` v1.2 (сессия 29):** подстрочный поиск не находит опечатки в имени плейлиста (`Soul`/`Sout`). word-AND + fuzzy per-word (`SequenceMatcher` 0.75/0.85).
-- **Формат изменений — только полные файлы, не патчи.**
+### Для `artist_album_list.py` — первым делом
 
----
+1. `scripts/bands_spotify.py` — v2.3.0.
+2. `scripts/discover_playlist.py` — v3.11.
+3. `utils/db_cache.py`.
+4. `core/spotify_client.py`.
+5. `main.py` — v4.
 
-## 11. Discover — детали (v3.11)
+Опционально:
+- `scripts/artist_search.py` — v1.0.
+- `scripts/discover_filters.py` — v3.11.
+- `scripts/bands_config.py` — v2.4.2.
 
-**5 режимов:** см. v3.23 §11.
+**Формат:** «Пришли целиком: `bands_spotify.py` (v2.3.0), `discover_playlist.py` (v3.11), `db_cache.py`, `core/spotify_client.py`, `main.py`».
 
-**Pipeline в `main()`:** см. v3.23 §11.
+### Для `discover_agent.py`
 
-**Описание плейлиста (v3.11):** одна строка `" · "`, ≤300 символов, метки `[N] ...`.
+- `scripts/discover_artist.py` — v4.4.
+- `scripts/discover_flow.py` — v1.0.
+- `scripts/discover_config.py` — v3.9.
+- `scripts/discover_filters.py` — v3.11.
+- `scripts/discover_playlist.py` — v3.11.
+- `scripts/artist_search.py` — v1.0.
+- `main.py` — v4.
 
-**`deduplicate_tracks` v3.11:** группировка по `(normalize_artist, normalize_artist(name))`, без длительности.
+### Для Compliance
+
+- `README.md`.
+- `scripts/bands_config.py` — v2.4.2.
+- `utils/artist_cache.py` — v3.3.
+- `utils/artist_utils.py` — v3.3.
+
+### Если нужен точный текст `SUMMARY.md` v3.24
+
+Пользователь сам дополнял §17 и банк идей. **Попроси вставить текущий `SUMMARY.md` целиком**, не реконструируй по памяти.
 
 ---
 
-## 12. Discover / Classical — состояние
+## 16. Короткий путь в новом чате
 
-### 12.1. Discover (7 модулей + artist_search)
+1. Приложи это саммари (v3.25).
+2. Приложи 5 файлов для `artist_album_list.py`.
+3. Напиши: «Делаем `artist_album_list.py`. Файлы приложены. Приоритет — список `artist: album`, проверка БД, дедуп, выгрузка».
+4. Ассистент прочитает §12.1, §15, начнёт с плана и запроса недостающих файлов (если нужно).
 
-- `discover_config` v3.9, `discover_filters` **v3.11**, `discover_playlist` v3.11, `discover_artist` v4.4.
-- `discover_storage` v3.8, `discover_dialogs` v3.8, `discover_flow` v1.0.
-
-### 12.2. Classical (5 модулей + artist_search)
-
-- `classical_*` v5.0/v5.1. Отложено: лимит треков 200 (y/n), `allowed_album_ids`, Bach.
+**Сессия 29 закрыта. Paul Weller dedup v3.11 — закрыт. `clean_playlist` v1.1/v1.2 — закрыты. `.bak` уборка — закрыта. Git `e092bd9` запушен. Следующая задача — `artist_album_list.py` (п.1), потом `discover_agent.py` (п.2).**
 
 ---
 
-## 13. Что запросить у пользователя
+## 18. 🆕 Сессия 30 — фикс `db_cache.py` (артисты с trailing non-word chars)
 
-> **⚠️ Саммари v3.24 не содержит полных скриптов.**
+### Проблема
 
-### 13.1. Для `.bak` уборки (сессия 30) — **ПЕРВЫМ ДЕЛОМ**
+`clean_playlist.py` не находил `Patchwork Inc.` в БД: `Patchwork Inc.` в Spotify vs `Patchwork Inc` в кэше. Причина — **trailing пробел** в `artist_norm`:
 
-1. **`ls scripts/*.bak* scripts/*.bak.*`** — список `.bak` файлов.
-2. **`.gitignore`** — проверить, что `.bak` в ignore.
-3. **`git status`** — проверить, что `.bak` не в git.
+- SQL `REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g')` заменяет `.` → `' '`, но не обрезает → `'patchwork inc '` (с trailing пробелом).
+- Python `_normalize_string('Patchwork Inc.')` → `'patchwork inc'` (без пробела, `' '.join(s.split())`).
+- `WHERE artist_norm IN ('patchwork inc')` ≠ `'patchwork inc '` → 0 строк.
+- В кэш писалось `tracks_by_artist['patchwork inc'] = []` → все треки артиста «не прослушаны».
 
-**Формат:** «Пришли `ls scripts/*.bak*`, `.gitignore`, `git status`».
+**Затрагивает всех артистов с `.`, `)`, `!`, `,` в конце/начале имени** — `Sunn O)))`, `M83`, `Lo Moon`, `Chk Chk Chk → !!!` и т.п.
 
-### 13.2. Для Compliance Spotify Terms (до 07.01.2027)
+**Bands не затронут** — `bands_db.SQL_ALBUMS_FOR_ARTIST` использует `LOWER(artist) = LOWER(%s)` без нормализации.
 
-- [Developer Terms](https://developer.spotify.com/terms), [Developer Policy](https://developer.spotify.com/policy) — прочитать.
-- `README.md` — проверить про атрибуцию.
-- `bands_config.py` (v2.4.2), `artist_cache.py` (v3.3) — проверить TTL кэша.
+### Фикс `utils/db_cache.py` v1.1
 
-### 13.3. Для других задач
+Обернуть в `TRIM(...)` три SQL-выражения (в `refresh` × 2 места, в `refresh_for_artists` × 3 места):
 
-- `scripts/discover_filters.py` (v3.11), `discover_playlist.py` (v3.11), `discover_artist.py` (v4.4) — при правках discover.
-- `scripts/clean_playlist.py` (v1.2) — при правках clean.
-- `scripts/bands_*.py` (7 модулей v2.4.x/v1.1/v2.6.0) — при правках bands.
-- `main.py`, `utils/input_helpers.py` (v1.2), `utils/artist_utils.py` (v3.3), `utils/artist_cache.py` (v3.3), `core/spotify_client.py`.
+- `SELECT ... TRIM(LOWER(REGEXP_REPLACE(...))) as artist_norm, TRIM(LOWER(REGEXP_REPLACE(...))) as track_norm, ...`
+- `WHERE ... TRIM(LOWER(REGEXP_REPLACE(...))) IN (...)`
+- `GROUP BY TRIM(LOWER(...)), TRIM(LOWER(...))`
 
----
+`row[1].strip()` / `row[2].strip()` после SQL — оставить (двойная защита, не мешает).
 
-## 14. Открытые вопросы
+**`\w` vs `\\w`:** в `refresh` SQL — `r"""..."""` (raw), одинарный `\w`. В `refresh_for_artists` — f-string, двойной `\\w`. Backslash не трогать.
 
-**Discover:**
-- **Paul Weller — закрыто.** Все 7 дублей схлопнулись.
-- **Риск `deduplicate_tracks` v3.11:** два разных трека с одинаковым именем (например `Intro` 30 сек и `Intro` 1:10) схлопнутся. Для артистов с таким паттерном — `DURATION_TOLERANCE_MS = 4000+` (по факту).
+### ⚠️ Урок про патчи
 
-**Clean Playlist:**
-- **`Retro Sout — Discover Artists`** в Spotify — опечатка. Поиск находит, но пользователь может переименовать.
+Первый патч был фрагментарным: в `refresh_for_artists` пропущен алиас `as artist_norm,` после первого `TRIM(...)`, в `refresh` остался буквальный `...` (я использовал как «здесь остальное без изменений»). SQL стал невалидным — `syntax error at or near "("`. **Полные файлы, не фрагменты** — подтверждено снова.
 
-**Bands:**
-- Arctic Monkeys `include_singles: false` — намеренно.
-- `Why'd You Only Call Me...` — `no_spotify_match`, не чинить.
-- Submarine (Alex Turner) — ждёт старения до ~2030.
-- St. Vincent (P8), The White Stripes (P8 дубль) — пользователь сам (забыл, что хотел — возможно, уже сделал).
-- The Beatles — `group`/`priority`.
+### Перед повтором — очистить старый кэш
 
-**БД:**
-- `release_year` — 75.4%, пайплайн соседа работает.
-- `album_type` — 0.65%, заполнение продолжается.
+`cache/db_cache.json` содержал ключи с trailing пробелами (`'patchwork inc '`). Python-нормализация при поиске их бы «съела», но `total_tracks` врал. Проще `rm cache/db_cache.json` — пересоздаётся при следующем `refresh_for_artists`.
 
-**Compliance:**
-- Spotify Developer Terms — до 07.01.2027.
+### Тест
 
-**Clean Playlist (поиск):**
-- **Fuzzy-поиск** — word-AND, порог 0.75/0.85. Если будут ложные срабатывания (например `pulp` ≈ `pulp` — ок, но `pulp` ≈ `pool` — 0.75, может ложно) — поднять до 0.8/0.9.
+`clean_playlist.py` на плейлисте `{Retro} Soul — Discover Artists` (798 треков, 497 артистов):
+- **Было:** 0 прослушанных `Patchwork Inc.`
+- **Стало:** 4 прослушанных — `It's Just The Rain (Little Rocker)`, `Whatever Makes You Happy`, `Last Forever`, `On And On`. Совпало с фактом (в плейлисте только 4 трека `Patchwork Inc.`).
 
----
+### Что осталось (банк)
 
-## 15. Стиль работы
+**`clean_playlist.py` использует `db_cache.find_tracks_batch` → `find_track` (строгое сравнение после `_normalize_string`).** Никакого fuzzy, никакого remaster-стриппинга. Если в плейлисте есть `Album (2024 Remaster)` или alternate-версии — не найдутся. **Не баг сейчас** (4 из 4 нашлись), но потенциально:
 
-- **Полные файлы** при изменении. Подтверждено **десять раз**.
-- **`.bak` + `diff`** — не нужно, git инициализирован (2026-12-06).
-- **Смоук-тест на реальных данных.**
-- **Один шаг за раз.**
-- **Диагностика, а не гадание.**
+- **Опция:** `find_tracks_batch_soft` — обёртка над `is_track_listened_soft_multi(name, artists)`, для `clean_playlist.py`. Заменяет `find_tracks_batch` в `clean_playlist_by_id`. ~15 минут. Добавить в банк идей.
 
----
+### Коммит
 
-## 16. Банк задач
+`utils/db_cache.py` v1.1 — TRIM в SQL. Отдельный коммит `fix: TRIM в SQL-нормализации db_cache (артисты с trailing non-word chars)`.
 
-### 1. 🆕 Скрипт `artist_album_list.py` — список (артист | альбом)
+Итого: db_cache.py v1.1 — фикс закрыт, 4 из 4 Patchwork Inc. найдены. Коммит. 
 
-**Проблема:** иногда хочется вручную добавить в плейлист конкретные альбомы, а не «самый забытый у артиста». Сейчас это либо руками в Spotify, либо через `discover` с фильтрами.
+Итог сессии 30
 
-**Идея:** отдельный скрипт (или пункт меню 10), который принимает **список** в формате:
-Avalon Emerson: Written Into Changes
-CA7RIEL / Paco Amoroso: Free Spirits
-DJ Haram / sha ray: Critical Thot
-Don Toliver: Octane
-text
+Что	Результат
+db_cache.py v1.1	TRIM в SQL-нормализации
+Фикс Patchwork Inc.	4/4 найдено
+Коммит	71a8c20
+Проверки	def/class целы, fuzzy-методы целы
+Корень бага: REGEXP_REPLACE заменял . → ' ', но не обрезал trailing пробел. SQL-нормализация давала 'patchwork inc ', Python — 'patchwork inc'. WHERE IN не совпадал → 0 строк.
 
-**Логика:**
-1. Парсинг списка: `artist: album` (разделитель `:` — первый, остальное — часть альбома).
-2. Для каждого:
-   - Найти альбом в Spotify (`search` + `album_matches`, как в `bands_spotify.find_album_on_spotify`).
-   - Загрузить треки (`get_album_tracks`).
-   - Проверить по БД: какие треки уже прослушаны (`db_cache.is_track_listened_soft_multi`).
-   - Только непрослушанные — в плейлист.
-3. **Дедуп** — не добавлять в плейлист то, что там уже есть (по URIs, как в `discover_playlist.append_tracks_to_playlist`).
-4. Отчёт: сколько добавлено / пропущено (уже в плейлисте) / не найдено в Spotify.
+Затронуты все артисты с non-word chars в конце/начале имени: Patchwork Inc., Sunn O))), M83, Lo Moon, !!! и т.п. Теперь все находятся.
 
-**Файлы для реализации:**
-- `scripts/artist_album_list.py` (новый) — парсинг + оркестрация.
-- `scripts/artist_search.py` — `find_artist` (если нужно).
-- `scripts/discover_playlist.py` — `append_tracks_to_playlist` (переиспользовать дедуп).
-- `scripts/bands_spotify.py` — `find_album_on_spotify` (поиск альбома).
-- `scripts/bands_db.py` / `utils/db_cache.py` — проверка прослушанного.
+Что в банке идей (для следующего чата)
 
-**Оценка:** ~1 час.
+artist_album_list.py — список артист: альбом, проверка БД, дедуп. Приоритет 1. ~1 час.
+discover_agent.py — автоматизация Discover (этапы 1 → 1.5 → 2). Приоритет 2. ~2 часа.
+find_tracks_batch_soft в db_cache — fuzzy-вариант для clean_playlist (ремастеры/alternate-версии). ~15 мин. Не критично, но потенциально полезно.
+Compliance Spotify Developer Terms — до 2027-01-07. ~1 час.
+album_type + _collapse_album_versions — февраль 2027 (данные копятся: album_type 0.65%, нужно >50%).
+Для нового чата
 
-**API:** ~2 на альбом (search + tracks). Список 10 → 20 API.
+Приложи SUMMARY.md v3.25 (с дополнением §18 про db_cache v1.1) — пользователь сам вставит, или попроси у него.
+Приложи файлы по выбранной задаче. Для artist_album_list.py:
 
----
-
-### 2. 🆕 Агент по списку артистов — «Discover без вопросов»
-
-**Проблема:** пользователь «набивает» артистов в Discover Artist вручную — каждый раз отвечает на одни и те же вопросы (режим, фильтр, направление, batch), потом создаёт плейлист `<artist> — Discover Artist` в Spotify. Надоедает.
-
-**Идея:** автоматизация в 2 этапа.
-
-**Этап 1 — сбор в кэш:**
-- Вход: `data/artists_to_discover.json` — список ссылок на артистов Spotify:
-  ```json
-  {
-    "artists": [
-      "https://open.spotify.com/artist/6tFUAdGM0jUjbElEb50xRn",
-      "https://open.spotify.com/artist/5kPBcUdkq1hxUdpdyc1X0Y",
-      ...
-    ],
-    "mode": "4",           // режим дискографии по умолчанию
-    "filter_mode": "loose", // мягкий/строгий
-    "batch_direction": "oldest_first",
-    "batch_size": 30
-  }
-Скрипт discover_agent.py (новый, пункт меню 10) проходит по списку:
-
-Для каждого артиста: get_artist_albums → get_album_tracks → фильтры (filter_solo_tracks, prune_remixes, prune_short_tracks) → проверка по БД → собирает в cache/discover_agent/{artist_id}.json.
-Не создаёт плейлисты, не спрашивает подтверждений. Просто копит.
-Прогресс: [1/10] Radiohead — 12 альбомов, 87 треков, лимит API за сессию.
-Кэш — cache/discover_agent/{artist_id}.json: {artist_name, tracks: [...], collected_at, total_albums, processed_albums}.
-
-**Этап 1.5 — список имён для Spotify:**
-
-После сбора кэша скрипт печатает **список имён плейлистов** — пользователь копирует и вставляет в Spotify (создать плейлист с таким именем):
-<artist_1> — Discover Artist
-<artist_2> — Discover Artist
-...
-<artist_N> — Discover Artist
-
-Формат — построчно, без маркеров. Можно скопировать блоком. `<artist>` — `name` из Spotify (как в `discover_artist.create_or_update_playlist` при формировании `playlist_name = f"{artist_name} — Discover Artist"`).
-
-**Зачем:** `user_playlist_create` возвращает 403 (нет scope) — плейлисты пользователь создаёт вручную. Список экономит время — не нужно вспоминать/открывать каждого артиста, чтобы узнать точное имя.
-
-**Этап 2 — выгрузка в плейлист:**
-
-Пользователь вручную создаёт плейлист <artist> — Discover Artist в Spotify (как и раньше — user_playlist_create = 403).
-Скрипт discover_agent_dump.py (или тот же, подкоманда):
-
-Проходит по кэшу cache/discover_agent/.
-Для каждого артиста: если есть плейлист <artist> — Discover Artist в owned → append_tracks_to_playlist (с дедупом).
-Если плейлиста нет — спросить ссылку (или пропустить).
-Отчёт: Radiohead — 87 треков (добавлено 87, пропущено 0).
-Что переиспользуем:
-
-artist_search.find_artist — не нужен (есть ссылки).
-discover_artist.py — main() цикл обработки батча (вынести в discover_flow.py — process_batch_for_artist?).
-discover_playlist.append_tracks_to_playlist — дедуп.
-discover_storage — формат JSON кэша (похож на discover_results).
-Оценка: ~2 часа (этап 1 — 1 ч, этап 2 — 30 мин, тесты — 30 мин).
-
-API:
-
-Этап 1: ~15–20 API на артиста (albums + tracks + search). Список 20 → 300–400 API (1 сессия).
-Этап 1.5 — список имён для Spotify: После сбора кэша скрипт печатает список имён плейлистов. 
-Этап 2: 1–2 API на артиста (append).
-Риски:
-
-Кэш может стать большим (20 артистов × 100 треков = 2000 записей). Нужен --clear-cache для discover_agent/.
-Если артист добавлен в artists_to_discover.json повторно — перезапись кэша (или skip, если свежий).
-MAX_SESSION_API_CALLS — как в discover_artist.py (100).
-
-Итого этапы: 1 (сбор) → 1.5 (список имён) → 2 (выгрузка).
-
-### 3. Compliance Spotify Developer Terms (2026-12-08)
-
-**Дедлайн:** 7 января 2027.
-
-**Что проверить:**
-- Кэш метаданных TTL 30 дней — разрешён?
-- Rate limits Personal Tier.
-- Требования к атрибуции.
-
-**Оценка:** ~1 час.
-
-### 4. `album_type` + `_collapse_album_versions` (февраль 2027)
-
-**Ждём:** `album_type` > 50% в БД.
-
-### 5. Classical track limit 200 (y/n)
-
-**Отложено.** Изменение логики, не критично.
-
----
-
-## 17. 🎯 Задачи на следующие сессии (приоритет)
-
-1. **🆕 Скрипт `artist_album_list.py` — список (артист | альбом)** (§16).
-   Парсинг `artist: album`, поиск альбома в Spotify, проверка прослушанного
-   в БД, дедуп по URIs при выгрузке в плейлист. ~1 час.
-
-2. **🆕 Агент по списку артистов — «Discover без вопросов»** (§16).
-   Этап 1 (сбор в кэш) → этап 1.5 (список имён для Spotify) → этап 2
-   (выгрузка в плейлист с дедупом). ~2 часа.
-
-3. **Авто-фильтр промо-синглов** (§16, отложено с v3.15).
-   Отличить промо (треки на альбоме) от чистого сингла через пересечение
-   треков сингла с пулом треков всех matched-альбомов. Ломает «первый
-   matched → return», +70 API на артиста, расширение схемы кэша.
-   Ручной review y/n/a/s покрывает. Не критично.
-
-4. **Classical track limit 200 (y/n)** (§12.2).
-   Изменение логики, отдельная задача.
-
-5. **Compliance Spotify Developer Terms** — до **2027-01-07**.
-   Прочитать [Developer Terms](https://developer.spotify.com/terms) +
-   [Developer Policy](https://developer.spotify.com/policy).
-   Проверить: кэш метаданных TTL 30 дней, rate limits Personal Tier,
-   требования к атрибуции. ~1 час.
-
-6. **`album_type` + `_collapse_album_versions`** — **февраль 2027**.
-   Ждём `album_type` > 50% в БД. Сейчас 0.65%.
-
-**Банк идей (не план):**
-- `PRIORITY_LABELS` p4–p8 — расшифровка (1 строка).
-
----
-
-**Готово к продолжению.** 🎯
-
-**Короткий путь в новом чате:**
-1. **Приложи это саммари** (v3.24) первым сообщением.
-2. **Приложи `ls scripts/*.bak*`, `.gitignore`, `git status`.**
-3. **Напиши:** «Убираем `.bak` из `scripts/`. Проверяем CHANGELOG v3.24».
-4. Ассистент прочитает §16 (`.bak`), начнёт с уборки.
-
-**Сессия 29 закрыта. Paul Weller dedup (v3.11) — закрыт. Clean Playlist v1.1 (album + исключения) + v1.2 (fuzzy поиск) — закрыты. Следующая задача — `.bak` уборка в `scripts/`.**
-```
-
----
+scripts/bands_spotify.py (v2.3.0)
+scripts/discover_playlist.py (v3.11)
+utils/db_cache.py (v1.1)
+core/spotify_client.py
+main.py
+Напиши: «Делаем artist_album_list.py. Файлы приложены».
+Сессия 30 закрыта. db_cache v1.1 запушен (71a8c20), Patchwork Inc. и другие артисты с non-word chars теперь находятся. Следующая задача — artist_album_list.py. 👍

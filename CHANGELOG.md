@@ -22,7 +22,58 @@
 
 ---
 
-## [DB schema] — 2026-12-12
+## [DB schema] — 2026-12-14
+
+## [v3.25] — 2026-12-14 (сессии 30–31)
+
+### Добавлено
+- **`scripts/artist_album_list.py` v1.1** — пункт меню **10** «📋 Album list —
+  добавить конкретные альбомы в плейлист». Вход: список `Артист: Альбом`
+  (маркеры `*`/`-`/`1.` снимаются; первая строка может быть путём к `.txt`).
+  Логика: поиск альбома в Spotify (`artist:"X" album:"Y"` → `album:"Y"` →
+  fallback `X Y`, `album_matches`, проверка артиста по токенам, deluxe-preference
+  через `_DELUXE_HINT`) → `ArtistCache.get_album_tracks` → **отброс коротких
+  (<31 сек) и ремиксов** (`prune_remixes`) → проверка БД
+  (`is_track_listened_soft_multi`) → `deduplicate_tracks` v3.11 →
+  выгрузка (`append_tracks_to_playlist` / `add_tracks_to_playlist` /
+  `clear_playlist`, 3-way). API: ~2 на альбом (search + tracks; треки
+  кэшируются в `cache/album_tracks`). Лимит сессии `MAX_SESSION_API_CALLS=100`,
+  предупреждения 80/95.
+- **`main.py` v5** — пункт **10** `📋 Album list — добавить конкретные альбомы
+  в плейлист` → `run_script('artist_album_list')`.
+
+### Исправлено
+- **`utils/db_cache.py` v1.1** — `TRIM` в SQL-нормализации (в `refresh` × 2,
+  в `refresh_for_artists` × 3). Баг: `REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g')`
+  заменял `.` → `' '`, но **не обрезал** trailing пробел. `artist_norm` в SQL
+  был `'patchwork inc '` (с пробелом), Python-нормализация — `'patchwork inc'`
+  (без). `WHERE ... IN ('patchwork inc')` ≠ `'patchwork inc '` → 0 строк →
+  артист «не прослушан». Затрагивает всех артистов с `.`/`)`/`!`/`,` в
+  конце/начале имени (`Patchwork Inc.`, `Sunn O)))`, `M83`, `Lo Moon`, `!!!`).
+  Bands **не затронут** (`bands_db` использует `LOWER(artist) = LOWER(%s)`).
+  Тест: `clean_playlist` на `{Retro} Soul — Discover Artists` (798 треков,
+  497 артистов) — было 0 прослушанных `Patchwork Inc.`, стало 4 (совпало с
+  фактом: в плейлисте 4 трека `Patchwork Inc.`).
+
+### Изменено
+- `utils/db_cache.py` v1.0 → v1.1 — TRIM в SQL.
+- `scripts/artist_album_list.py` v1.0 → v1.1 — короткие и ремиксы
+  отбрасываются, как в `discover_artist` (в v1.0 включались).
+- `main.py` v4 → v5 — пункт 10.
+
+### Заметки
+- Решение по `artist_album_list`: короткие и ремиксы отбрасываются
+  (пользователь попросил вернуть фильтры после теста v1.0).
+- Частичное совпадение артиста (multi-artist, `_artist_score < 1.0`) —
+  альбом берётся, но в логе помечается `⚠️ артист совпал частично (N%)`.
+- `find_tracks_batch` в `clean_playlist` использует строгое сравнение
+  (без fuzzy/remaster). Для ремастеров/alternate-версий — не находит.
+  **Банк идей:** `find_tracks_batch_soft` в `db_cache` — обёртка над
+  `is_track_listened_soft_multi`, ~15 минут.
+
+### Коммиты
+- `71a8c20` — `fix: TRIM в SQL-нормализации db_cache`.
+- Следующий — `feat: artist_album_list v1.1 + main v5 (пункт 10)`.
 
 ## [v3.24] — 2026-12-13 (сессия 29)
 
