@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 """
 Кэширование данных из БД для быстрого сравнения
+
+v1.1 (сессия 30): TRIM в SQL-нормализации. Фикс для артистов
+с trailing/leading non-word chars в имени — например «Patchwork Inc.»
+(точка в конце). SQL REGEXP_REPLACE(`.`→' ') оставлял trailing пробел:
+'patchwork inc ' ≠ 'patchwork inc' (Python-нормализация) → artist_norm
+не совпадал с ключом в WHERE → 0 строк → артист «не прослушан».
+TRIM обрезает пробелы, ключи совпадают. Затрагивает всех артистов
+с `.`, `)`, `!`, `,` и т.п. в конце/начале имени.
 """
 import os
 import json
@@ -59,7 +67,6 @@ class DBCache:
         self.ttl = ttl
         self.cache = self._load_cache()
 
-        # Внутренний кэш нормализованных названий (не сохраняется на диск)
         self._normalized_tracks: Dict[str, List[Tuple[str, str]]] = {}
 
         self.db_host = os.getenv('DB_HOST', 'localhost')
@@ -104,12 +111,6 @@ class DBCache:
     # ========== ПРОВЕРКА НАЛИЧИЯ АРТИСТА В КЭШЕ ==========
 
     def has_artist(self, artist: str) -> bool:
-        """
-        True, если треки артиста уже загружены в кэш (даже пустой список).
-
-        Используется для оптимизации: не грузить повторно артистов,
-        для которых БД уже дала ответ (даже если он пустой).
-        """
         if not self.is_valid():
             return False
         if not artist:
@@ -126,8 +127,8 @@ class DBCache:
             query = r"""
                 SELECT 
                     ARRAY_AGG(DISTINCT id) as ids,
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g')) as artist_norm,
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g')) as track_norm,
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))) as artist_norm,
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))) as track_norm,
                     MAX(artist) as original_artist,
                     MAX(track) as original_track,
                     COUNT(*) as play_count,
@@ -135,8 +136,8 @@ class DBCache:
                 FROM public.scrobbles 
                 WHERE artist IS NOT NULL AND track IS NOT NULL
                 GROUP BY 
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g')),
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))),
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g')))
             """
 
             cursor.execute(query)
@@ -202,18 +203,18 @@ class DBCache:
             query = f"""
                 SELECT 
                     ARRAY_AGG(DISTINCT id) as ids,
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')) as artist_norm,
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')) as track_norm,
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) as artist_norm,
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) as track_norm,
                     MAX(artist) as original_artist,
                     MAX(track) as original_track,
                     COUNT(*) as play_count,
                     MAX(play_date) as last_played
                 FROM public.scrobbles 
                 WHERE artist IS NOT NULL AND track IS NOT NULL
-                  AND LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')) IN ({placeholders})
+                  AND TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) IN ({placeholders})
                 GROUP BY 
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')),
-                    LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))),
+                    TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')))
             """
 
             cursor.execute(query, artists_clean)
@@ -269,9 +270,6 @@ class DBCache:
             for artist, tracks in tracks_by_artist.items():
                 existing_cache['tracks_by_artist'][artist] = tracks
 
-            # Отмечаем пустым списком артистов, которых нет в БД.
-            # Иначе has_artist() будет возвращать False и заставлять
-            # перезапрашивать их при каждом альбоме в сессии.
             for artist in artists_clean:
                 if artist not in existing_cache['tracks_by_artist']:
                     existing_cache['tracks_by_artist'][artist] = []
@@ -382,25 +380,11 @@ class DBCache:
         return result
 
     def _has_digit_mismatch(self, a: str, b: str) -> bool:
-        """
-        True, если оба трека содержат цифры, и множества цифр РАЗНЫЕ.
-        Пример: 'interlude 1' vs 'interlude 2' — разные треки.
-                'militant' vs 'militant 2' — не mismatch (только один с цифрой).
-        """
         digits_a = set(re.findall(r'\d+', a))
         digits_b = set(re.findall(r'\d+', b))
         return bool(digits_a and digits_b and digits_a != digits_b)
 
     def _find_track_fuzzy(self, artist: str, track: str) -> Optional[Dict]:
-        """
-        Fuzzy-fallback с difflib + Levenshtein.
-
-        Требования для матча:
-        - Оба трека ≥ FUZZY_MIN_LEN
-        - Нет digit-mismatch
-        - max(difflib, lev) ≥ FUZZY_THRESHOLD
-          ИЛИ contains + len_ratio ≥ CONTAINS_LEN_RATIO
-        """
         if not self.is_valid():
             return None
 
@@ -420,7 +404,6 @@ class DBCache:
         best_score = 0.0
 
         for cached_stripped, cached_original in normalized:
-            # Exact after strip
             if track_stripped == cached_stripped:
                 key = f"{artist_clean}|{cached_original}"
                 return self.cache['tracks_by_key'][key]
@@ -428,7 +411,6 @@ class DBCache:
             if len(cached_stripped) < FUZZY_MIN_LEN:
                 continue
 
-            # Защита от ложных матчей с цифрами
             if self._has_digit_mismatch(track_stripped, cached_stripped):
                 continue
 
@@ -438,7 +420,6 @@ class DBCache:
             lev_score = _lev_similarity(track_stripped, cached_stripped)
             score = max(difflib_score, lev_score)
 
-            # Contains-boost
             if track_stripped in cached_stripped or cached_stripped in track_stripped:
                 len_ratio = (
                     min(len(track_stripped), len(cached_stripped))
@@ -458,21 +439,13 @@ class DBCache:
         return None
 
     def is_track_listened_soft(self, artist: str, track: str) -> Optional[Dict]:
-        """
-        Три уровня проверки:
-        1. Точное совпадение.
-        2. Без remaster-суффиксов (exact + fuzzy).
-        3. Fuzzy с дистанцией.
-        """
         if not self.is_valid():
             return None
 
-        # 1. Точное
         found = self.find_track(artist, track)
         if found:
             return found
 
-        # 2. Remaster
         cleaned = self._clean_remaster_suffixes(track)
         if cleaned and cleaned.lower() != track.lower():
             found = self.find_track(artist, cleaned)
@@ -482,25 +455,10 @@ class DBCache:
             if found:
                 return found
 
-        # 3. Fuzzy
         return self._find_track_fuzzy(artist, track)
 
     def is_track_listened_soft_multi(self, track_name: str,
                                      artists: List[str]) -> Optional[Dict]:
-        """
-        Проверяет трек по СПИСКУ артистов (loose-режим Discover).
-
-        Возвращает первое найденное совпадение, если хотя бы у одного
-        артиста трека в БД есть трек с таким именем (с учётом remaster/fuzzy).
-
-        Это "осторожный" вариант:
-        - Ложное срабатывание исключено: match ищется как (artist, track),
-          а не просто по имени. «Intro» у чужого артиста не засчитается,
-          пока у нашего артиста в БД нет своего «Intro».
-        - Все артисты из списка должны быть предварительно загружены
-          в кэш (см. has_artist), иначе они будут считаться «пустыми»
-          и трек останется непрослушанным.
-        """
         if not self.is_valid():
             return None
         if not track_name or not artists:
