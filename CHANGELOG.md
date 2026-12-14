@@ -49,7 +49,9 @@
     (`append_tracks_to_playlist` с дедупом по URIs + `update_playlist_description`),
     фиксация `exported_tracks_count` и `last_exported_at` в кэше агента.
 - **`main.py` v6** — пункт **11** `🤖 Discover Agent — пакетный сбор и выгрузка
-  плейлистов` → `run_script('discover_agent')`.
+  плейлистов` → `run_script('discover_agent')`, 
+- **`scripts/discover_agent.py` v1.0 → v1.1** — проверка наличия плейлистов пользователя на Этапе 1.5 (`_fetch_existing_playlist_names` через `current_user_playlists` без учёта  регистра): недостающие плейлисты поднимаются наверх списка с меткой `🆕 СОЗДАТЬ В SPOTIFY`, существующие помечаются `✅ уже есть в Spotify`.
+- Проверено на живом списке из 11 артистов: `Battles — Discover Artist` автоматически поднялся наверх с пометкой `🆕 СОЗДАТЬ В SPOTIFY` и итогом `Нужно создать в Spotify: 1 плейлист(ов)`..
 
 ### Изменено
 - `main.py` v5 → v6 — добавлен пункт 11.

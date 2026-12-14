@@ -37,6 +37,7 @@
 - `discover_filters.py` **v3.11** — `deduplicate_tracks` без длительности.
 - `discover_playlist.py` **v3.11** — `update_playlist_description`, `Enter=200`, append/replace разделены.
 - `discover_artist.py` **v4.4**, `discover_config.py` v3.9 (5 режимов), `discover_flow.py` v1.0.
+- **`scripts/discover_agent.py` v1.1** — пункт меню **11** «🤖 Discover Agent». На Этапе 1.5 (`print_playlist_names`) сверяет список с существующими плейлистами пользователя через `current_user_playlists`, поднимает отсутствующие наверх и помечает их `🆕 СОЗДАТЬ В SPOTIFY` (существующие — `✅ уже есть в Spotify`).
 
 ### Clean Playlist / Db Cache
 - `clean_playlist.py` **v1.2** — столбец «Альбом», исключения, word-AND + fuzzy поиск.
