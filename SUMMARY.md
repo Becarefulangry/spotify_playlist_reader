@@ -44,7 +44,7 @@
 - `utils/db_cache.py` **v1.1** — `TRIM` в SQL-нормализации. Фикс артистов с trailing non-word chars (`Patchwork Inc.`, `Sunn O)))`, `M83`, `Lo Moon`, `!!!`). Bands не затронут.
 
 ### Album list (сессия 31)
-- `scripts/artist_album_list.py` **v1.1** — пункт меню **10**. Список `Артист: Альбом`, поиск в Spotify, отброс коротких/ремиксов, БД, дедуп, выгрузка. ~2 API на альбом.
+- **`scripts/artist_album_list.py` v1.7** — пункт меню **10** «📋 Album list». Поддерживает ввод «Артист: Альбом» и «Артист - Альбом», нормализацию типографских апострофов/кавычек, прогресс-бар (`ProgressBar` + `Spinner` из `utils/progress_bar.py`), резервный поиск по дискографии артиста (`ArtistCache`, спасает дефисы в названиях вроде `Brudna - Bielizna`), fallback-поиск по треку (`type='track'`), если вместо альбома указан трек, а также локальный кэш резолва `cache/album_list_lookup.json` для экономии API-запросов.
 - **`main.py` v6** — пункт **11** `🤖 Discover Agent` (добавлен к пункту 10 `📋 Album list`).
 
 ### Utils

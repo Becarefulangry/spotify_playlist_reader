@@ -1,51 +1,41 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-artist_album_list.py — точечное добавление альбомов в плейлист.
+artist_album_list.py — точечное добавление альбомов (и fallback-треков) в плейлист.
+
+v1.7 (сессия 33):
+  - Добавлен локальный кэш резолва позиций (cache/album_list_lookup.json):
+    повторный поиск альбома/трека по той же паре (артист, название) тратит
+    0 API-запросов и сразу обращается к ArtistCache / трекам.
+  - Оптимизирован порядок запросов в find_album: останавливаемся после первого
+    запроса, если уже есть кандидаты по названию (вместо прогона всех
+    запросов при отсутствии совпадения по артисту).
+
+v1.6 (сессия 33):
+  - Убран неэкранированный ' - ' из raw-запросов sp.search.
+  - Добавлен резервный поиск по полной дискографии артиста через ArtistCache.
+
+v1.4 (сессия 33):
+  - Fallback-поиск по треку (type='track'), если альбом не найден.
+  - Использован ProgressBar из utils.progress_bar для общего хода обработки.
 
 v1.1 (сессия 31): короткие треки (<31 сек) и ремиксы отбрасываются,
-  как в discover_artist. В v1.0 они включались — пользователь попросил
-  вернуть фильтры. Порядок: extract → drop short → prune_remixes →
+  как в discover_artist. Порядок: extract → drop short → prune_remixes →
   проверка по БД.
-
-v1.0: первый релиз.
-
-Зачем: вручную добавить в плейлист конкретные альбомы, а не «самый
-забытый у артиста» (это делает bands_reminder).
-
-Вход: текстовый список «Артист: Альбом» (по одному на строку).
-  * Можно вставлять с маркерами «*», «-», «1.» в начале строки.
-  * Разделитель — первый «:». Fallback — « — » (тире), « | », табуляция.
-  * Multi-artist: «CA7RIEL / Paco Amoroso: Free Spirits» — артист
-    разбивается по «/», «,», «&», «feat.», «ft.», «with», « x ».
-  * Первая строка может быть путём к .txt с тем же форматом.
-
-Логика:
-  1. Найти альбом в Spotify (search type=album, album_matches из
-     bands_config, проверка артиста по токенам).
-  2. Загрузить треки (ArtistCache — кэш cache/album_tracks без TTL).
-  3. Отбросить короткие (< MIN_TRACK_DURATION_MS) и ремиксы.
-  4. Проверить по БД: is_track_listened_soft_multi (мягкий поиск,
-     ремастеры/fuzzy — как в discover).
-  5. Оставить только непрослушанные.
-  6. Дедуп по (artist, name) — deduplicate_tracks v3.11.
-  7. Выгрузить в плейлист: owned по имени / ссылка / ручное создание
-     (user_playlist_create = 403, поэтому prompt_for_playlist_id).
-     Дополнить / Заменить / Отменить — как в discover.
-
-API: ~2 запроса на альбом (search + album_tracks; треки кэшируются).
-Лимит сессии — MAX_SESSION_API_CALLS (как в discover_artist).
 """
+import json
 import os
 import re
 import sys
 from datetime import datetime
+from difflib import SequenceMatcher
 from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.spotify_client import SpotifyPlaylistReader
 from utils import console as con
+from utils.progress_bar import ProgressBar, Spinner
 from utils.artist_cache import ArtistCache
 from utils.db_cache import DBCache
 from utils.playlist_cache import PlaylistCache
@@ -80,17 +70,95 @@ from discover_playlist import (
 
 
 SEARCH_LIMIT = 10          # Spotify Search API: максимум 10
+LOOKUP_CACHE_PATH = os.path.join('cache', 'album_list_lookup.json')
 
 _TYPE_RANK = {'album': 3, 'compilation': 2, 'single': 1}
 
 _BULLET_RE = re.compile(r'^\s*(?:[*•·+\-–—]|\d+[.)])\s+')
 
+_SMART_QUOTES_TABLE = str.maketrans({
+    '\u2018': "'",   # ‘
+    '\u2019': "'",   # ’
+    '\u02bc': "'",   # ʼ
+    '\u201c': '"',   # “
+    '\u201d': '"',   # ”
+})
+
+
+def _normalize_quotes(text: str) -> str:
+    """Приводит типографские апострофы и кавычки ('’', '‘', '“', '”') к ASCII."""
+    return (text or '').translate(_SMART_QUOTES_TABLE)
+
+
+def _stop_spinner_clean(spinner: Spinner) -> None:
+    """Останавливает спиннер без печати лишней строки времени."""
+    spinner.running = False
+    sys.stdout.write('\r\033[K')
+    sys.stdout.flush()
+
+
+# ========== КЭШ ПОИСКА ПОЗИЦИЙ ==========
+
+def _lookup_key(artist_field: str, title: str) -> str:
+    a = re.sub(r'\s+', ' ', normalize_artist(_normalize_quotes(artist_field))).strip()
+    t = re.sub(r'\s+', ' ', normalize(_normalize_quotes(title))).strip()
+    return f"{a}||{t}"
+
+
+def _load_lookup_cache() -> Dict[str, Dict]:
+    if not os.path.exists(LOOKUP_CACHE_PATH):
+        return {}
+    try:
+        with open(LOOKUP_CACHE_PATH, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_lookup_cache(cache: Dict[str, Dict]) -> None:
+    try:
+        parent = os.path.dirname(LOOKUP_CACHE_PATH)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        with open(LOOKUP_CACHE_PATH, 'w', encoding='utf-8') as f:
+            json.dump(cache, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def _fetch_album_by_id(reader, album_id: str) -> Optional[Dict]:
+    try:
+        album = reader.sp.album(album_id)
+        reader.api_calls += 1
+        return album if isinstance(album, dict) and album.get('id') else None
+    except Exception as e:
+        converted = to_api_exception(e)
+        if converted is not None:
+            raise converted
+        return None
+
+
+def _fetch_track_by_id(reader, track_id: str) -> Optional[Dict]:
+    try:
+        track = reader.sp.track(track_id)
+        reader.api_calls += 1
+        return track if isinstance(track, dict) and track.get('id') else None
+    except Exception as e:
+        converted = to_api_exception(e)
+        if converted is not None:
+            raise converted
+        return None
+
 
 # ========== ПАРСИНГ СПИСКА ==========
 
 def parse_entry(line: str) -> Optional[Tuple[str, str]]:
-    """'* CA7RIEL / Paco Amoroso: Free Spirits' → ('CA7RIEL / Paco Amoroso', 'Free Spirits')."""
-    s = (line or '').strip()
+    """
+    '* CA7RIEL / Paco Amoroso: Free Spirits' → ('CA7RIEL / Paco Amoroso', 'Free Spirits').
+    Поддерживает ':' и ' - ' / ' — ' / ' – ' / ' | ' / табуляцию.
+    """
+    s = _normalize_quotes(line).strip()
     if not s or s.startswith('#'):
         return None
 
@@ -101,7 +169,7 @@ def parse_entry(line: str) -> Optional[Tuple[str, str]]:
     if ':' in s:
         artist, album = s.split(':', 1)
     else:
-        parts = re.split(r'\s+[—–]\s+|\s+\|\s+|\t+', s, maxsplit=1)
+        parts = re.split(r'\s+[-—–]\s+|\s+\|\s+|\t+', s, maxsplit=1)
         if len(parts) != 2:
             return None
         artist, album = parts
@@ -126,7 +194,8 @@ def ask_for_list() -> List[Tuple[str, str]]:
     """Собирает строки со списком, парсит, печатает результат."""
     print()
     print(con.header("📋 СПИСОК АЛЬБОМОВ"))
-    print(con.muted("   Формат: Артист: Альбом — по одному на строку."))
+    print(con.muted("   Формат: Артист: Альбом (или Артист - Альбом) — по одному на строку."))
+    print(con.muted("   Если вместо альбома указан трек — попробуем найти его как трек."))
     print(con.muted("   Маркеры «*», «-», «1.» в начале строки — можно, снимаются."))
     print(con.muted("   Первая строка может быть путём к .txt с тем же форматом."))
     print(con.muted("   Пустая строка — конец списка, 'e' — отмена."))
@@ -176,19 +245,19 @@ def ask_for_list() -> List[Tuple[str, str]]:
         print(con.warn(f"⚠️  Не удалось распознать строк: {len(bad)}"))
         for b in bad[:5]:
             print(con.muted(f"   • {b[:80]}"))
-        print(con.muted("   Нужен формат «Артист: Альбом»."))
+        print(con.muted("   Нужен формат «Артист: Альбом» или «Артист - Альбом»."))
 
     if not entries:
         return []
 
     print()
-    print(con.ok(f"✅ Распознано альбомов: {len(entries)}"))
+    print(con.ok(f"✅ Распознано позиций: {len(entries)}"))
     for i, (artist, album) in enumerate(entries, 1):
         print(f"   [{i}] {con.accent(artist)} — {album}")
     return entries
 
 
-# ========== ПОИСК АЛЬБОМА В SPOTIFY ==========
+# ========== ПОИСК АЛЬБОМА И ТРЕКА В SPOTIFY ==========
 
 def _split_artist_field(artist_field: str) -> List[str]:
     """'CA7RIEL / Paco Amoroso' → ['CA7RIEL', 'Paco Amoroso']."""
@@ -200,17 +269,17 @@ def _split_artist_field(artist_field: str) -> List[str]:
     return [p.strip() for p in parts if p and p.strip()]
 
 
-def _album_artist_names(album: Dict) -> List[str]:
-    return [a.get('name', '') for a in (album.get('artists') or [])
+def _item_artist_names(item: Dict) -> List[str]:
+    return [a.get('name', '') for a in (item.get('artists') or [])
             if isinstance(a, dict)]
 
 
-def _artist_score(requested: List[str], album_artists: List[str]) -> float:
-    """Доля запрошенных артистов, найденных среди артистов альбома (0..1)."""
-    if not requested or not album_artists:
+def _artist_score(requested: List[str], item_artists: List[str]) -> float:
+    """Доля запрошенных артистов, найденных среди артистов элемента (0..1)."""
+    if not requested or not item_artists:
         return 0.0
 
-    normed = [normalize_artist(a) for a in album_artists if a]
+    normed = [normalize_artist(a) for a in item_artists if a]
     matched = 0
     for token in requested:
         t = normalize_artist(token)
@@ -237,14 +306,74 @@ def _search_albums(reader, query: str) -> List[Dict]:
     return ((res or {}).get('albums') or {}).get('items') or []
 
 
+def _search_tracks(reader, query: str) -> List[Dict]:
+    try:
+        res = reader.sp.search(q=query, type='track', limit=SEARCH_LIMIT)
+        reader.api_calls += 1
+    except Exception as e:
+        converted = to_api_exception(e)
+        if converted is not None:
+            raise converted
+        print(con.warn(f"   ⚠️  track search fail: {e}"))
+        return []
+    return ((res or {}).get('tracks') or {}).get('items') or []
+
+
+def _search_artists(reader, query: str) -> List[Dict]:
+    try:
+        res = reader.sp.search(q=query, type='artist', limit=5)
+        reader.api_calls += 1
+    except Exception as e:
+        converted = to_api_exception(e)
+        if converted is not None:
+            raise converted
+        return []
+    return ((res or {}).get('artists') or {}).get('items') or []
+
+
+def _album_words_match(requested_album: str, candidate_album: str) -> bool:
+    """Мягкая проверка: все значимые слова названия альбома есть в кандидате."""
+    req_tokens = [
+        w for w in re.findall(r"[^\W_]+", normalize(_normalize_quotes(requested_album)), flags=re.UNICODE)
+        if len(w) >= 3
+    ]
+    if not req_tokens:
+        return False
+    cand_norm = re.sub(r'\s+', ' ', normalize(_normalize_quotes(candidate_album))).strip()
+    return all(tok in cand_norm for tok in req_tokens)
+
+
+def _safe_search_terms(album_name: str) -> List[str]:
+    """
+    Возвращает безопасные строки названия для Spotify Search:
+    без неэкранированного ' - ' (который в Spotify Search означает NOT!).
+    """
+    base = re.sub(r'\s+', ' ', _normalize_quotes(album_name).replace('"', ' ')).strip()
+    if not base:
+        return []
+    no_dash = re.sub(r'\s*[-–—]\s*', ' ', base)
+    no_dash = re.sub(r'\s+', ' ', no_dash).strip()
+
+    terms: List[str] = []
+    if no_dash:
+        terms.append(no_dash)
+    if "'" in no_dash:
+        no_apos = re.sub(r'\s+', ' ', no_dash.replace("'", " ")).strip()
+        if no_apos and no_apos not in terms:
+            terms.append(no_apos)
+    return terms
+
+
 def _pick_best(candidates: List[Dict], album_name: str) -> Dict:
-    requested_deluxe = bool(_DELUXE_HINT.search(album_name))
-    req_raw = album_name.strip().lower()
-    req_base = normalize(album_name)
+    clean_album_name = _normalize_quotes(album_name)
+    requested_deluxe = bool(_DELUXE_HINT.search(clean_album_name))
+    req_raw = re.sub(r'\s*[-–—]\s*', ' ', clean_album_name).strip().lower()
+    req_base = normalize(clean_album_name)
 
     def key(item: Dict):
-        name = item.get('name') or ''
-        raw_exact = 1 if name.strip().lower() == req_raw else 0
+        name = _normalize_quotes(item.get('name') or '')
+        name_clean = re.sub(r'\s*[-–—]\s*', ' ', name).strip().lower()
+        raw_exact = 1 if name_clean == req_raw else 0
         base_exact = 1 if normalize(name) == req_base else 0
         deluxe_match = 1 if bool(_DELUXE_HINT.search(name)) == requested_deluxe else 0
         return (
@@ -259,76 +388,179 @@ def _pick_best(candidates: List[Dict], album_name: str) -> Dict:
     return max(candidates, key=key)
 
 
-def find_album(reader, artist_field: str, album_name: str) -> Tuple[Optional[Dict], List[Dict]]:
+def _find_album_in_discography(reader, artist_cache: Optional[ArtistCache],
+                                 tokens: List[str], clean_artist_field: str,
+                                 clean_album_name: str) -> Optional[Dict]:
+    """
+    Резервный поиск: находим артиста в Spotify и просматриваем его дискографию
+    через ArtistCache (спасает названия со спецсимволами вроде 'Brudna - Belizna').
+    """
+    if artist_cache is None:
+        return None
+    primary = (tokens[0] if tokens else clean_artist_field).replace('"', ' ').strip()
+    if not primary:
+        return None
+
+    artists = _search_artists(reader, f'artist:"{primary}"')
+    if not artists:
+        artists = _search_artists(reader, primary)
+
+    matched_artist_id: Optional[str] = None
+    for a in artists:
+        if not isinstance(a, dict) or not a.get('id'):
+            continue
+        if _artist_score(tokens or [clean_artist_field], [a.get('name', '')]) > 0:
+            matched_artist_id = a['id']
+            break
+
+    if not matched_artist_id:
+        return None
+
+    albums, _ = artist_cache.get_artist_albums(
+        matched_artist_id, include_groups='album,single,compilation'
+    )
+    hits: List[Dict] = []
+    for item in albums or []:
+        if not isinstance(item, dict) or not item.get('id'):
+            continue
+        item_name_norm = _normalize_quotes(item.get('name') or '')
+        if album_matches(clean_album_name, item_name_norm) or _album_words_match(
+            clean_album_name, item_name_norm
+        ):
+            enriched = dict(item)
+            enriched['_artist_score'] = max(
+                _artist_score(tokens, _item_artist_names(item)), 1.0
+            )
+            hits.append(enriched)
+
+    if not hits:
+        return None
+    return _pick_best(hits, clean_album_name)
+
+
+def find_album(reader, artist_field: str, album_name: str,
+               artist_cache: Optional[ArtistCache] = None) -> Tuple[Optional[Dict], List[Dict]]:
     """
     Возвращает (лучший альбом | None, слабые кандидаты для диагностики).
-
-    Запросы идут от точного к мягкому:
-      1) artist:"X" album:"Y"
-      2) album:"Y"
-      3) 'X Y' (обычный поиск — спасает при спецсимволах в названии)
-    Останавливаемся на первом запросе, где есть кандидат с совпавшим артистом.
+    Экономит запросы: останавливается после первого запроса, если найдены
+    кандидаты по названию; при неудаче проверяет дискографию артиста.
     """
-    tokens = _split_artist_field(artist_field)
-    safe_album = album_name.replace('"', ' ').strip()
-    safe_artist = (tokens[0] if tokens else artist_field).replace('"', ' ').strip()
+    clean_artist_field = _normalize_quotes(artist_field)
+    clean_album_name = _normalize_quotes(album_name)
+
+    tokens = _split_artist_field(clean_artist_field)
+    safe_artist = (tokens[0] if tokens else clean_artist_field).replace('"', ' ').strip()
+    artist_part = ' '.join(tokens or [clean_artist_field]).strip()
+    terms = _safe_search_terms(clean_album_name)
 
     queries: List[str] = []
-    if safe_artist and safe_album:
-        queries.append(f'artist:"{safe_artist}" album:"{safe_album}"')
-    if safe_album:
-        queries.append(f'album:"{safe_album}"')
-    fallback = ' '.join([p for p in (tokens or [artist_field])] + [safe_album]).strip()
-    if fallback:
-        queries.append(fallback)
+    if safe_artist and terms:
+        queries.append(f'artist:"{safe_artist}" album:"{terms[0]}"')
+    if terms:
+        queries.append(f'album:"{terms[0]}"')
+    if terms:
+        q = f"{artist_part} {terms[0]}".strip()
+        if q and q not in queries:
+            queries.append(q)
 
     candidates: Dict[str, Dict] = {}
+    soft_candidates: Dict[str, Dict] = {}
+
     for query in queries:
         items = _search_albums(reader, query)
         for item in items:
             album_id = item.get('id')
-            if not album_id or album_id in candidates:
+            if not album_id:
                 continue
-            if not album_matches(album_name, item.get('name') or ''):
-                continue
-            item = dict(item)
-            item['_artist_score'] = _artist_score(tokens, _album_artist_names(item))
-            candidates[album_id] = item
-        if any(c['_artist_score'] > 0 for c in candidates.values()):
+            item_name_norm = _normalize_quotes(item.get('name') or '')
+            a_score = _artist_score(tokens, _item_artist_names(item))
+
+            if album_matches(clean_album_name, item_name_norm):
+                if album_id not in candidates:
+                    enriched = dict(item)
+                    enriched['_artist_score'] = a_score
+                    candidates[album_id] = enriched
+            elif a_score > 0 and _album_words_match(clean_album_name, item_name_norm):
+                if album_id not in soft_candidates:
+                    enriched = dict(item)
+                    enriched['_artist_score'] = a_score
+                    soft_candidates[album_id] = enriched
+
+        if candidates or soft_candidates:
             break
 
-    if not candidates:
-        return None, []
-
     strong = [c for c in candidates.values() if c['_artist_score'] > 0]
-    if not strong:
-        return None, list(candidates.values())
-    return _pick_best(strong, album_name), []
+    if strong:
+        return _pick_best(strong, clean_album_name), []
+
+    strong_soft = [c for c in soft_candidates.values() if c['_artist_score'] > 0]
+    if strong_soft:
+        return _pick_best(strong_soft, clean_album_name), []
+
+    disco_hit = _find_album_in_discography(
+        reader, artist_cache, tokens, clean_artist_field, clean_album_name
+    )
+    if disco_hit:
+        return disco_hit, []
+
+    weak_all = list(candidates.values()) + list(soft_candidates.values())
+    return None, weak_all
 
 
-# ========== ТРЕКИ АЛЬБОМА + БД ==========
+def _track_title_similarity(requested_title: str, candidate_title: str) -> float:
+    req = re.sub(r'\s+', ' ', normalize(_normalize_quotes(requested_title))).strip()
+    cand = re.sub(r'\s+', ' ', normalize(_normalize_quotes(candidate_title))).strip()
+    if not req or not cand:
+        return 0.0
+    if req == cand:
+        return 1.0
+    if req in cand or cand in req:
+        return 0.85
+    return SequenceMatcher(None, req, cand).ratio()
 
-def _process_album(reader, artist_cache: ArtistCache, db_cache: DBCache,
-                   album: Dict) -> Dict:
+
+def find_track_fallback(reader, artist_field: str, track_title: str) -> Optional[Dict]:
     """
-    v1.1: короткие и ремиксы отбрасываются до проверки по БД.
+    Резервный поиск трека, если позиция в списке оказалась названием трека,
+    а не альбома. Требует совпадения артиста и похожего названия трека.
     """
-    raw_tracks, from_cache = artist_cache.get_album_tracks(album['id'])
+    clean_artist = _normalize_quotes(artist_field)
+    clean_title = _normalize_quotes(track_title)
+    tokens = _split_artist_field(clean_artist)
+    artist_part = ' '.join(tokens or [clean_artist]).strip()
+    safe_title = re.sub(r'\s*[-–—]\s*', ' ', clean_title).replace('"', ' ').strip()
 
-    short = 0
-    infos: List[Dict] = []
-    for track in raw_tracks or []:
-        info = extract_track_info(track, album)
-        if not info or not info.get('track_id'):
+    query = f"{artist_part} {safe_title}".strip()
+    if not query:
+        return None
+
+    items = _search_tracks(reader, query)
+    best_item: Optional[Dict] = None
+    best_rank: Tuple[float, float] = (0.0, 0.0)
+
+    for item in items:
+        if not isinstance(item, dict) or not item.get('id'):
             continue
-        if not is_long_enough(info):
-            short += 1
+        a_score = _artist_score(tokens, _item_artist_names(item))
+        if a_score <= 0.0:
             continue
-        infos.append(info)
+        t_score = _track_title_similarity(clean_title, item.get('name') or '')
+        if t_score < 0.72:
+            continue
+        rank = (round(a_score, 3), round(t_score, 3))
+        if rank > best_rank:
+            best_rank = rank
+            best_item = dict(item)
+            best_item['_artist_score'] = a_score
+            best_item['_title_score'] = t_score
 
-    # v1.1: ремиксы отбрасываем (remix/mix/edit/rework/bootleg/mashup/refix)
-    infos, remix = prune_remixes(infos)
+    return best_item
 
+
+# ========== ТРЕКИ АЛЬБОМА / ТРЕК + БД ==========
+
+def _check_and_filter_infos(reader, db_cache: DBCache, infos: List[Dict],
+                            short: int, remix: int, from_cache: bool) -> Dict:
     if reader.db_connection and infos:
         missing = set()
         for info in infos:
@@ -338,7 +570,7 @@ def _process_album(reader, artist_cache: ArtistCache, db_cache: DBCache,
         if missing:
             if not db_cache.refresh_for_artists(reader.db_connection, sorted(missing)):
                 print(con.warn(
-                    "   ⚠️  БД недоступна — альбом пропущен, "
+                    "   ⚠️  БД недоступна — позиция пропущена, "
                     "чтобы не добавить прослушанное"
                 ))
                 return {
@@ -370,6 +602,54 @@ def _process_album(reader, artist_cache: ArtistCache, db_cache: DBCache,
         'from_cache': from_cache,
         'db_failed': False,
     }
+
+
+def _process_album(reader, artist_cache: ArtistCache, db_cache: DBCache,
+                   album: Dict) -> Dict:
+    """
+    v1.1: короткие и ремиксы отбрасываются до проверки по БД.
+    """
+    raw_tracks, from_cache = artist_cache.get_album_tracks(album['id'])
+
+    short = 0
+    infos: List[Dict] = []
+    for track in raw_tracks or []:
+        info = extract_track_info(track, album)
+        if not info or not info.get('track_id'):
+            continue
+        if not is_long_enough(info):
+            short += 1
+            continue
+        infos.append(info)
+
+    infos, remix = prune_remixes(infos)
+    return _check_and_filter_infos(reader, db_cache, infos, short, remix, from_cache)
+
+
+def _process_single_track(reader, db_cache: DBCache, track_obj: Dict) -> Dict:
+    """Обработка одиночного трека, найденного через fallback-поиск."""
+    album_ctx = track_obj.get('album') if isinstance(track_obj.get('album'), dict) else {}
+    info = extract_track_info(track_obj, album_ctx)
+    if not info or not info.get('track_id'):
+        return {
+            'tracks': [],
+            'total': 0,
+            'listened': 0,
+            'short': 0,
+            'remix': 0,
+            'from_cache': False,
+            'db_failed': False,
+        }
+
+    short = 0
+    infos: List[Dict] = []
+    if not is_long_enough(info):
+        short = 1
+    else:
+        infos.append(info)
+
+    infos, remix = prune_remixes(infos)
+    return _check_and_filter_infos(reader, db_cache, infos, short, remix, False)
 
 
 # ========== ПЛЕЙЛИСТ ==========
@@ -578,8 +858,8 @@ def main():
     print("=" * 70)
     print(con.header("📋 ARTIST ALBUM LIST — АЛЬБОМЫ В ПЛЕЙЛИСТ"))
     print("=" * 70)
-    print(con.muted("   Берём конкретные альбомы из списка «Артист: Альбом»,"))
-    print(con.muted("   оставляем непрослушанные треки, дедуп, выгрузка в плейлист."))
+    print(con.muted("   Берём конкретные альбомы из списка «Артист: Альбом» или «Артист - Альбом»,"))
+    print(con.muted("   если альбом не найден — пробуем найти как трек; фильтры и дедуп."))
     print(con.muted(f"   Короткие треки (<{MIN_TRACK_DURATION_MS // 1000} сек) отбрасываются."))
     print(con.muted("   Ремиксы (remix / mix / edit / rework / bootleg / mashup / refix)"))
     print(con.muted("   отбрасываются. Остальное — непрослушанные треки."))
@@ -602,11 +882,14 @@ def main():
 
     artist_cache = ArtistCache(reader)
     db_cache = DBCache()
+    lookup_cache = _load_lookup_cache()
+    lookup_dirty = False
 
     session_start_api = reader.api_calls
     collected: List[Dict] = []
     report = {
         'found': 0,
+        'found_tracks': 0,
         'not_found': [],
         'tracks': 0,
         'listened': 0,
@@ -618,6 +901,8 @@ def main():
     }
     warned_80 = False
     warned_95 = False
+    total_entries = len(entries)
+    pbar = ProgressBar(total=total_entries, prefix="   Прогресс", length=24)
 
     for i, (artist_field, album_name) in enumerate(entries, 1):
         used = reader.api_calls - session_start_api
@@ -629,12 +914,14 @@ def main():
             print(con.warn("   Обработай оставшиеся альбомы в следующем запуске."))
             break
         if used >= 80 and not warned_80:
+            print()
             print(con.api_warn(
                 f" ⚠️  API: {used}/{MAX_SESSION_API_CALLS} — осталось "
                 f"{MAX_SESSION_API_CALLS - used} "
             ))
             warned_80 = True
         if used >= 95 and not warned_95:
+            print()
             print(con.api_error(
                 f" ⚠️  API: {used}/{MAX_SESSION_API_CALLS} — осталось "
                 f"{MAX_SESSION_API_CALLS - used} "
@@ -642,64 +929,164 @@ def main():
             warned_95 = True
 
         print()
-        print(f"{con.info(f'[{i}/{len(entries)}]')} {artist_field} — {album_name}")
-
-        try:
-            album, weak = find_album(reader, artist_field, album_name)
-        except RateLimitError as e:
-            print(con.api_error(format_rate_limit_message(
-                e.retry_after, context='при поиске альбома')))
-            print(con.warn("   Продолжай в следующем запуске."))
-            break
-        except GeoBlockError:
-            print(con.api_error("🌍 Spotify недоступен в вашей стране. Включите VPN."))
-            break
-        except TransientNetworkError as e:
-            print(con.api_error(f"📡 Сетевой сбой: {e}"))
-            report['network'] += 1
-            continue
-
-        if not album:
-            message = "не найден в Spotify"
-            if weak:
-                hints = []
-                for w in weak[:3]:
-                    names = ', '.join(_album_artist_names(w)) or '?'
-                    hints.append(f"{w.get('name', '?')} — {names}")
-                message += f" (похожие: {'; '.join(hints)})"
-            print(con.error(f"   ❌ {message}"))
-            report['not_found'].append(f"{artist_field} — {album_name}")
-            continue
-
-        report['found'] += 1
-        year = parse_album_release_year(album.get('release_date', ''))
-        year_str = f" ({year})" if year else ""
-        score = album.get('_artist_score', 0.0)
-        score_note = "" if score >= 0.999 else f" ⚠️ артист совпал частично ({score:.0%})"
         print(
-            f"   ✅ {con.accent(album.get('name', '?'))}{year_str} · "
-            f"{album.get('album_type', '?')} · "
-            f"{album.get('total_tracks', 0)} трек(ов){score_note}"
+            f"{con.info(f'[{i}/{total_entries}]')} "
+            f"{con.highlight(artist_field)} — {album_name} "
+            f"{con.muted(f'· в копилке: {len(collected)} · API: {used}')}"
         )
 
+        spinner = Spinner("Поиск альбома и проверка...")
+        spinner.start()
+        lkey = _lookup_key(artist_field, album_name)
+        cached_hit = lookup_cache.get(lkey)
+
         try:
-            result = _process_album(reader, artist_cache, db_cache, album)
+            if cached_hit and cached_hit.get('kind') == 'album' and cached_hit.get('id'):
+                album = _fetch_album_by_id(reader, cached_hit['id'])
+                if album:
+                    album['_artist_score'] = cached_hit.get('artist_score', 1.0)
+                weak = []
+                track_hit = None
+            elif cached_hit and cached_hit.get('kind') == 'track' and cached_hit.get('id'):
+                album = None
+                weak = []
+                track_hit = _fetch_track_by_id(reader, cached_hit['id'])
+            else:
+                album, weak = find_album(
+                    reader, artist_field, album_name, artist_cache=artist_cache
+                )
+                track_hit = None
         except RateLimitError as e:
+            _stop_spinner_clean(spinner)
             print(con.api_error(format_rate_limit_message(
-                e.retry_after, context='при загрузке треков')))
+                e.retry_after, context='при поиске')))
             print(con.warn("   Продолжай в следующем запуске."))
             break
         except GeoBlockError:
+            _stop_spinner_clean(spinner)
             print(con.api_error("🌍 Spotify недоступен в вашей стране. Включите VPN."))
             break
         except TransientNetworkError as e:
+            _stop_spinner_clean(spinner)
             print(con.api_error(f"📡 Сетевой сбой: {e}"))
             report['network'] += 1
+            pbar.update(i, suffix=f"· новых: {len(collected)}")
             continue
+
+        if not album and not track_hit:
+            try:
+                track_hit = find_track_fallback(reader, artist_field, album_name)
+            except RateLimitError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(format_rate_limit_message(
+                    e.retry_after, context='при поиске трека')))
+                print(con.warn("   Продолжай в следующем запуске."))
+                break
+            except GeoBlockError:
+                _stop_spinner_clean(spinner)
+                print(con.api_error("🌍 Spotify недоступен в вашей стране. Включите VPN."))
+                break
+            except TransientNetworkError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(f"📡 Сетевой сбой: {e}"))
+                report['network'] += 1
+                pbar.update(i, suffix=f"· новых: {len(collected)}")
+                continue
+
+            if not track_hit:
+                _stop_spinner_clean(spinner)
+                message = "не найден ни альбом, ни трек в Spotify"
+                if weak:
+                    hints = []
+                    for w in weak[:3]:
+                        names = ', '.join(_item_artist_names(w)) or '?'
+                        hints.append(f"{w.get('name', '?')} — {names}")
+                    message += f" (похожие альбомы: {'; '.join(hints)})"
+                print(con.error(f"   ❌ {message}"))
+                report['not_found'].append(f"{artist_field} — {album_name}")
+                pbar.update(i, suffix=f"· новых: {len(collected)}")
+                continue
+
+        if track_hit:
+            try:
+                result = _process_single_track(reader, db_cache, track_hit)
+            except RateLimitError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(format_rate_limit_message(
+                    e.retry_after, context='при проверке трека')))
+                print(con.warn("   Продолжай в следующем запуске."))
+                break
+            except GeoBlockError:
+                _stop_spinner_clean(spinner)
+                print(con.api_error("🌍 Spotify недоступен в вашей стране. Включите VPN."))
+                break
+            except TransientNetworkError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(f"📡 Сетевой сбой: {e}"))
+                report['network'] += 1
+                pbar.update(i, suffix=f"· новых: {len(collected)}")
+                continue
+            finally:
+                _stop_spinner_clean(spinner)
+
+            lookup_cache[lkey] = {
+                'kind': 'track',
+                'id': track_hit['id'],
+                'artist_score': track_hit.get('_artist_score', 1.0),
+            }
+            lookup_dirty = True
+
+            report['found_tracks'] += 1
+            t_artists = ', '.join(_item_artist_names(track_hit)) or '?'
+            t_album = ((track_hit.get('album') or {}).get('name')) or '?'
+            print(
+                f"   🎵 найден как трек: {con.accent(track_hit.get('name', '?'))} · "
+                f"{t_artists} · альбом «{t_album}»"
+            )
+        else:
+            try:
+                result = _process_album(reader, artist_cache, db_cache, album)
+            except RateLimitError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(format_rate_limit_message(
+                    e.retry_after, context='при загрузке треков')))
+                print(con.warn("   Продолжай в следующем запуске."))
+                break
+            except GeoBlockError:
+                _stop_spinner_clean(spinner)
+                print(con.api_error("🌍 Spotify недоступен в вашей стране. Включите VPN."))
+                break
+            except TransientNetworkError as e:
+                _stop_spinner_clean(spinner)
+                print(con.api_error(f"📡 Сетевой сбой: {e}"))
+                report['network'] += 1
+                pbar.update(i, suffix=f"· новых: {len(collected)}")
+                continue
+            finally:
+                _stop_spinner_clean(spinner)
+
+            lookup_cache[lkey] = {
+                'kind': 'album',
+                'id': album['id'],
+                'artist_score': album.get('_artist_score', 1.0),
+            }
+            lookup_dirty = True
+
+            report['found'] += 1
+            year = parse_album_release_year(album.get('release_date', ''))
+            year_str = f" ({year})" if year else ""
+            score = album.get('_artist_score', 0.0)
+            score_note = "" if score >= 0.999 else f" ⚠️ артист совпал частично ({score:.0%})"
+            print(
+                f"   ✅ {con.accent(album.get('name', '?'))}{year_str} · "
+                f"{album.get('album_type', '?')} · "
+                f"{album.get('total_tracks', 0)} трек(ов){score_note}"
+            )
 
         if result.get('db_failed'):
             report['db_failed'] += 1
             print(con.muted(f"   ⏭️  пропущен (БД): треков {result['total']}"))
+            pbar.update(i, suffix=f"· новых: {len(collected)}")
             continue
 
         report['tracks'] += result['total']
@@ -718,6 +1105,12 @@ def main():
             f"новых {con.highlight(str(len(result['tracks'])))}"
         )
         collected.extend(result['tracks'])
+        pbar.update(i, suffix=f"· новых: {len(collected)}")
+
+    if lookup_dirty:
+        _save_lookup_cache(lookup_cache)
+
+    print()
 
     before = len(collected)
     collected = deduplicate_tracks(collected)
@@ -727,8 +1120,10 @@ def main():
     print("=" * 70)
     print(con.success_banner(" ✅ СБОР ЗАВЕРШЁН "))
     print("=" * 70)
-    print(f"   Альбомов в списке:     {len(entries)}")
-    print(f"   Найдено в Spotify:     {con.highlight(str(report['found']))}")
+    print(f"   Позиций в списке:      {len(entries)}")
+    print(f"   Найдено альбомов:      {con.highlight(str(report['found']))}")
+    if report['found_tracks']:
+        print(f"   🎵 Найдено как трек:   {con.highlight(str(report['found_tracks']))}")
     if report['not_found']:
         print(f"   ❌ Не найдено:          {len(report['not_found'])}")
         for line in report['not_found']:
@@ -737,7 +1132,7 @@ def main():
         print(f"   📡 Пропущено из-за сети: {con.warn(str(report['network']))}")
     if report['db_failed']:
         print(f"   🗄️  Пропущено из-за БД:  {con.warn(str(report['db_failed']))}")
-    print(f"   Треков в альбомах:     {report['tracks']}")
+    print(f"   Треков проверено:      {report['tracks']}")
     if report['short']:
         print(f"   ⏱️  Отброшено коротких (<{MIN_TRACK_DURATION_MS // 1000}с): "
               f"{report['short']}")
@@ -762,7 +1157,7 @@ def main():
     upload_to_playlist(
         reader, collected,
         albums_total=len(entries),
-        albums_found=report['found'],
+        albums_found=report['found'] + report['found_tracks'],
     )
 
 
