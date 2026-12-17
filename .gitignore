@@ -57,6 +57,8 @@ logs/
 .DS_Store
 Thumbs.db
 
-# ===== Jupyter =====
+# ===== Local helper scripts =====
+#fill_ID_artist.py  # One-off script to backfill empty Spotify artist IDs in data/bands_to_listen.json
 .ipynb_checkpoints
 fill_ID_artist.py
+.cache
