@@ -58,4 +58,4 @@ logs/
 Thumbs.db
 
 # ===== Jupyter =====
-.ipynb_checkpoints
+.ipynb_checkpointsfill_ID_artist.py
