@@ -538,8 +538,10 @@ def find_album(reader, artist_field: str, album_name: str,
                     enriched['_artist_score'] = a_score
                     soft_candidates[album_id] = enriched
 
-        if candidates or soft_candidates:
-            break
+            if any(c['_artist_score'] > 0 for c in candidates.values()) or any(
+                c['_artist_score'] > 0 for c in soft_candidates.values()
+            ):
+                break
 
     strong = [c for c in candidates.values() if c['_artist_score'] > 0]
     if strong:
