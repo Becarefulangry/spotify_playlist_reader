@@ -2,6 +2,10 @@
 """
 Кэширование данных из БД для быстрого сравнения
 
+v1.2: добавлен пакетный мягкий поиск find_tracks_batch_soft(tracks)
+  как обёртка над is_track_listened_soft_multi (с поддержкой ремастеров
+  и fuzzy-совпадений).
+
 v1.1 (сессия 30): TRIM в SQL-нормализации. Фикс для артистов
 с trailing/leading non-word chars в имени — например «Patchwork Inc.»
 (точка в конце). SQL REGEXP_REPLACE(`.`→' ') оставлял trailing пробел:
@@ -472,6 +476,42 @@ class DBCache:
                 return found
 
         return None
+
+    def find_tracks_batch_soft(self, tracks: List[Dict]) -> Dict:
+        if not self.is_valid():
+            return {
+                'found': [],
+                'not_found': list(range(len(tracks))),
+                'details': {i: None for i in range(len(tracks))}
+            }
+
+        found = []
+        not_found = []
+        details = {}
+
+        for idx, track in enumerate(tracks):
+            artists = track.get('artists', [])
+            track_name = track.get('name', '')
+
+            if not artists or not track_name:
+                not_found.append(idx)
+                details[idx] = None
+                continue
+
+            found_data = self.is_track_listened_soft_multi(track_name, artists)
+
+            if found_data:
+                found.append(idx)
+                details[idx] = found_data
+            else:
+                not_found.append(idx)
+                details[idx] = None
+
+        return {
+            'found': found,
+            'not_found': not_found,
+            'details': details
+        }
 
     # ========== СТАТИСТИКА ==========
 

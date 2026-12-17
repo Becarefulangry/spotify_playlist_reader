@@ -16,10 +16,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.spotify_client import SpotifyPlaylistReader
 from utils.progress_bar import Spinner, ProgressBar
 from utils.playlist_cache import PlaylistCache
+from utils.playlist_description import update_after_dedup_description
 
 # ========== НАСТРОЙКИ ==========
 CHUNK_SIZE = 100              # Размер пачки
 PAUSE_BETWEEN_CHUNKS = 1.5    # Пауза между пачками (сек)
+DURATION_TOLERANCE_MS = 2000  # Допуск по длительности (мс) при consider_duration=True
 # ==============================
 
 
@@ -50,33 +52,76 @@ def format_duration(ms):
     return f"{minutes}:{seconds:02d}"
 
 
+def _is_same_track_occurrence(track, kept_track, consider_duration=False):
+    if not consider_duration:
+        return True
+    d1 = track.get('duration_ms', 0) or 0
+    d2 = kept_track.get('duration_ms', 0) or 0
+    return abs(d1 - d2) <= DURATION_TOLERANCE_MS
+
+
 def find_duplicates(tracks, consider_duration=False):
-    seen = {}
-    duplicates = {}
-    DURATION_TOLERANCE_MS = 3000
+    """
+    Группирует треки по (artist.lower(), name.lower()).
+    Если consider_duration=True — трек считается дублем к уже сохранённому
+    в этой же группе, если разница длительностей <= DURATION_TOLERANCE_MS.
+    """
+    kept_by_base_key = {}   # base_key -> list[tuple[idx, track]]
+    duplicates = {}         # group_key -> list[idx]
 
     for idx, track in enumerate(tracks):
         artist = get_primary_artist(track)
         name = track.get('name', '').strip()
-        duration_ms = track.get('duration_ms', 0)
 
         if not artist or not name:
             continue
 
-        if consider_duration:
-            rounded_duration = round(duration_ms / DURATION_TOLERANCE_MS) * DURATION_TOLERANCE_MS
-            key = f"{artist.lower()}|{name.lower()}|{rounded_duration}"
-        else:
-            key = f"{artist.lower()}|{name.lower()}"
+        base_key = f"{artist.lower()}|{name.lower()}"
+        kept_list = kept_by_base_key.setdefault(base_key, [])
 
-        if key in seen:
-            if key not in duplicates:
-                duplicates[key] = [seen[key]]
-            duplicates[key].append(idx)
+        matched_kept_idx = None
+        for kept_idx, kept_track in kept_list:
+            if _is_same_track_occurrence(track, kept_track, consider_duration=consider_duration):
+                matched_kept_idx = kept_idx
+                break
+
+        if matched_kept_idx is not None:
+            group_key = f"{base_key}#{matched_kept_idx}"
+            if group_key not in duplicates:
+                duplicates[group_key] = [matched_kept_idx]
+            duplicates[group_key].append(idx)
         else:
-            seen[key] = idx
+            kept_list.append((idx, track))
 
     return duplicates
+
+
+def collect_unique_tracks(tracks, consider_duration=False):
+    """Возвращает список уникальных треков в исходном порядке."""
+    kept_by_base_key = {}
+    unique_tracks = []
+
+    for track in tracks:
+        artist = get_primary_artist(track)
+        name = track.get('name', '').strip()
+
+        if not artist or not name:
+            unique_tracks.append(track)
+            continue
+
+        base_key = f"{artist.lower()}|{name.lower()}"
+        kept_list = kept_by_base_key.setdefault(base_key, [])
+
+        is_dup = any(
+            _is_same_track_occurrence(track, kept_track, consider_duration=consider_duration)
+            for _, kept_track in kept_list
+        )
+
+        if not is_dup:
+            kept_list.append((len(unique_tracks), track))
+            unique_tracks.append(track)
+
+    return unique_tracks
 
 
 def print_duplicates_list(original_tracks, duplicates, consider_duration=False, show_all=False):
@@ -177,7 +222,8 @@ def replace_tracks_with_progress(reader, playlist_id, all_uris, unique_uris):
 
 
 def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
-                   original_tracks=None, consider_duration=False):
+                   original_tracks=None, consider_duration=False,
+                   current_description=None):
     if dry_run:
         print("\n" + "=" * 70)
         print("🔄 ПОИСК И УДАЛЕНИЕ ДУБЛИКАТОВ (DRY RUN)")
@@ -214,6 +260,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
         playlist_id = playlist.get('id')
         playlist_name = playlist.get('name', 'Без названия')
         is_public = playlist.get('public', False)
+        current_description = playlist.get('description')
         print(f"✅ Выбран плейлист: {playlist_name}")
     else:
         print(f"\n🔗 Используем ID плейлиста: {playlist_id}")
@@ -222,6 +269,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
             reader.api_calls += 1
             playlist_name = playlist.get('name', 'Без названия')
             is_public = playlist.get('public', False)
+            current_description = playlist.get('description')
             print(f"✅ Название плейлиста: {playlist_name}")
         except Exception as e:
             print(f"⚠️ Не удалось получить информацию: {e}")
@@ -254,20 +302,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
         duplicate_count = sum(len(indices) - 1 for indices in duplicates.values())
         print(f"\n📊 Найдено {len(duplicates)} групп дубликатов, всего дублей: {duplicate_count}")
 
-        seen_keys = set()
-        unique_tracks = []
-        for track in original_tracks:
-            artist = get_primary_artist(track)
-            name = track.get('name', '').strip()
-            duration_ms = track.get('duration_ms', 0)
-            if consider_duration:
-                rounded_duration = round(duration_ms / 3000) * 3000
-                key = f"{artist.lower()}|{name.lower()}|{rounded_duration}"
-            else:
-                key = f"{artist.lower()}|{name.lower()}"
-            if key not in seen_keys:
-                seen_keys.add(key)
-                unique_tracks.append(track)
+        unique_tracks = collect_unique_tracks(original_tracks, consider_duration=consider_duration)
 
         print(f"\n📊 Уникальных треков: {len(unique_tracks)} (было {len(original_tracks)})")
 
@@ -291,7 +326,8 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
                 'duplicates': duplicates,
                 'total_original': len(original_tracks),
                 'total_unique': len(unique_tracks),
-                'consider_duration': consider_duration
+                'consider_duration': consider_duration,
+                'current_description': current_description,
             }
     else:
         print(f"\n📦 Используем уже подготовленные уникальные треки ({len(unique_tracks)} шт.)")
@@ -322,10 +358,19 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
         # Помечаем бэкап как success
         playlist_cache.confirm_backup(playlist_id)
 
+        removed_count = len(original_tracks) - len(unique_tracks)
+        update_after_dedup_description(
+            reader,
+            playlist_id,
+            tracks_count=len(unique_tracks),
+            removed_count=removed_count,
+            current_description=current_description,
+        )
+
         print(f"\n✅ Плейлист '{playlist_name}' обновлён! Дубликаты удалены.")
         print(f"   Было: {len(original_tracks)} треков")
         print(f"   Стало: {len(unique_tracks)} уникальных треков")
-        print(f"   Удалено дубликатов: {len(original_tracks) - len(unique_tracks)}")
+        print(f"   Удалено дубликатов: {removed_count}")
         print(f"💾 Бэкап помечен как 'success' (удалится при выходе)")
         return True
 
@@ -333,14 +378,14 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
         print(f"\n\n⚠️ Прервано пользователем!")
         print(f"💾 БЭКАП СОХРАНЁН: {backup_path}")
         print(f"   Статус: pending (не удалён).")
-        print(f"   Восстановить можно через меню (пункт 5).")
+        print(f"   Восстановить можно через меню (пункт 6).")
         return False
 
     except Exception as e:
         print(f"\n❌ ОШИБКА при замене треков: {e}")
         print(f"\n💾 БЭКАП СОХРАНЁН: {backup_path}")
         print(f"   Статус: pending (не удалён).")
-        print(f"   Восстановить можно через меню (пункт 5).")
+        print(f"   Восстановить можно через меню (пункт 6).")
         return False
 
 
@@ -380,7 +425,8 @@ def main():
                         dry_run=False,
                         unique_tracks=result['unique_tracks'],
                         original_tracks=result['original_tracks'],
-                        consider_duration=result.get('consider_duration', False)
+                        consider_duration=result.get('consider_duration', False),
+                        current_description=result.get('current_description'),
                     )
 
         except KeyboardInterrupt:

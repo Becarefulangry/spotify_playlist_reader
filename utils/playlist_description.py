@@ -127,3 +127,36 @@ def update_after_clean_description(
         ]
 
     return _push_description(reader, playlist_id, " · ".join(parts))
+
+def update_after_dedup_description(
+    reader,
+    playlist_id: str,
+    *,
+    tracks_count: int,
+    removed_count: int,
+    current_description: Optional[str] = None,
+) -> bool:
+    """
+    Обновляет количество треков в описании плейлиста после удаления дублей
+    в dedup_playlist.
+    """
+    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    meta = parse_existing_description(current_description)
+
+    if meta["is_album_list"]:
+        parts = ["📋 Album list"]
+        if meta["albums_ratio"]:
+            parts.append(f"Альбомов: {meta['albums_ratio']}")
+        parts.append(f"Треков: {tracks_count}")
+        if meta["upload_info"]:
+            parts.append(f"Заливка: {meta['upload_info']}")
+        parts.append(f"Дубли: -{removed_count}")
+        parts.append(f"🔄 {stamp}")
+    else:
+        parts = [
+            f"Треков: {tracks_count}",
+            f"Дубли: -{removed_count}",
+            f"🔄 {stamp}",
+        ]
+
+    return _push_description(reader, playlist_id, " · ".join(parts))
