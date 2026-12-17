@@ -3,21 +3,27 @@
 """
 artist_album_list.py — точечное добавление альбомов (и fallback-треков) в плейлист.
 
+v1.8 (сессия 33):
+  - Снятие диакритики (_strip_diacritics) при сравнении артистов и приём
+    точного совпадения названия альбома (фикс для "Kwame Ba — Rivaj" -> "Kwamé Ba").
+  - Сохранение метаданных альбома в cache/album_list_lookup.json: повторный
+    прогон с кэшем треков в ArtistCache тратит 0 API вместо 1.
+  - Кэш промахов (kind='miss', TTL 24ч) в cache/album_list_lookup.json для
+    защиты от повторного сжигания квоты на несуществующих позициях.
+  - Пропуск тяжёлого поиска по дискографии, если в выдаче Search API вообще
+    нет кандидатов с совпавшим артистом.
+
 v1.7 (сессия 33):
-  - Добавлен локальный кэш резолва позиций (cache/album_list_lookup.json):
-    повторный поиск альбома/трека по той же паре (артист, название) тратит
-    0 API-запросов и сразу обращается к ArtistCache / трекам.
-  - Оптимизирован порядок запросов в find_album: останавливаемся после первого
-    запроса, если уже есть кандидаты по названию (вместо прогона всех
-    запросов при отсутствии совпадения по артисту).
+  - Локальный кэш резолва позиций (cache/album_list_lookup.json).
+  - Ранняя остановка find_album после первого запроса с кандидатами.
 
 v1.6 (сессия 33):
   - Убран неэкранированный ' - ' из raw-запросов sp.search.
-  - Добавлен резервный поиск по полной дискографии артиста через ArtistCache.
+  - Резервный поиск по полной дискографии артиста через ArtistCache.
 
 v1.4 (сессия 33):
   - Fallback-поиск по треку (type='track'), если альбом не найден.
-  - Использован ProgressBar из utils.progress_bar для общего хода обработки.
+  - ProgressBar из utils.progress_bar для общего хода обработки.
 
 v1.1 (сессия 31): короткие треки (<31 сек) и ремиксы отбрасываются,
   как в discover_artist. Порядок: extract → drop short → prune_remixes →
@@ -27,7 +33,8 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+import time
+import unicodedata
 from difflib import SequenceMatcher
 from typing import Dict, List, Optional, Tuple
 
@@ -36,6 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.spotify_client import SpotifyPlaylistReader
 from utils import console as con
 from utils.progress_bar import ProgressBar, Spinner
+from utils.playlist_description import update_album_list_description
 from utils.artist_cache import ArtistCache
 from utils.db_cache import DBCache
 from utils.playlist_cache import PlaylistCache
@@ -61,7 +69,6 @@ from discover_config import (
 from discover_filters import deduplicate_tracks, prune_remixes
 from discover_dialogs import print_tracks_table
 from discover_playlist import (
-    DESCRIPTION_MAX_LEN,
     add_tracks_to_playlist,
     append_tracks_to_playlist,
     clear_playlist,
@@ -71,6 +78,7 @@ from discover_playlist import (
 
 SEARCH_LIMIT = 10          # Spotify Search API: максимум 10
 LOOKUP_CACHE_PATH = os.path.join('cache', 'album_list_lookup.json')
+MISS_CACHE_TTL_SEC = 24 * 3600
 
 _TYPE_RANK = {'album': 3, 'compilation': 2, 'single': 1}
 
@@ -90,6 +98,12 @@ def _normalize_quotes(text: str) -> str:
     return (text or '').translate(_SMART_QUOTES_TABLE)
 
 
+def _strip_diacritics(text: str) -> str:
+    """Снимает диакритические знаки ('Kwamé Ba' -> 'Kwame Ba')."""
+    norm = unicodedata.normalize('NFKD', _normalize_quotes(text or ''))
+    return ''.join(ch for ch in norm if not unicodedata.combining(ch))
+
+
 def _stop_spinner_clean(spinner: Spinner) -> None:
     """Останавливает спиннер без печати лишней строки времени."""
     spinner.running = False
@@ -100,8 +114,14 @@ def _stop_spinner_clean(spinner: Spinner) -> None:
 # ========== КЭШ ПОИСКА ПОЗИЦИЙ ==========
 
 def _lookup_key(artist_field: str, title: str) -> str:
-    a = re.sub(r'\s+', ' ', normalize_artist(_normalize_quotes(artist_field))).strip()
-    t = re.sub(r'\s+', ' ', normalize(_normalize_quotes(title))).strip()
+    a = re.sub(
+        r'\s+', ' ',
+        _strip_diacritics(normalize_artist(_normalize_quotes(artist_field)))
+    ).strip()
+    t = re.sub(
+        r'\s+', ' ',
+        _strip_diacritics(normalize(_normalize_quotes(title)))
+    ).strip()
     return f"{a}||{t}"
 
 
@@ -125,6 +145,25 @@ def _save_lookup_cache(cache: Dict[str, Dict]) -> None:
             json.dump(cache, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+def _album_from_lookup_entry(entry: Dict) -> Optional[Dict]:
+    """Восстанавливает объект альбома из кэша без API-запроса, если поля сохранены."""
+    if not entry or entry.get('kind') != 'album' or not entry.get('id'):
+        return None
+    if 'name' not in entry or 'total_tracks' not in entry:
+        return None
+    artist_names = entry.get('artists') or []
+    return {
+        'id': entry['id'],
+        'name': entry.get('name', '?'),
+        'release_date': entry.get('release_date', ''),
+        'album_type': entry.get('album_type', 'album'),
+        'total_tracks': entry.get('total_tracks', 0),
+        'artists': [{'name': n} for n in artist_names],
+        '_artist_score': entry.get('artist_score', 1.0),
+        '_from_lookup_cache': True,
+    }
 
 
 def _fetch_album_by_id(reader, album_id: str) -> Optional[Dict]:
@@ -279,14 +318,16 @@ def _artist_score(requested: List[str], item_artists: List[str]) -> float:
     if not requested or not item_artists:
         return 0.0
 
-    normed = [normalize_artist(a) for a in item_artists if a]
+    normed = [_strip_diacritics(normalize_artist(a)) for a in item_artists if a]
     matched = 0
     for token in requested:
-        t = normalize_artist(token)
+        t = _strip_diacritics(normalize_artist(token))
         if not t:
             continue
         if any(
-            t == a or (len(t) >= 5 and len(a) >= 5 and (t in a or a in t))
+            t == a
+            or (len(t) >= 5 and len(a) >= 5 and (t in a or a in t))
+            or (len(t) >= 4 and len(a) >= 4 and SequenceMatcher(None, t, a).ratio() >= 0.85)
             for a in normed
         ):
             matched += 1
@@ -334,12 +375,19 @@ def _search_artists(reader, query: str) -> List[Dict]:
 def _album_words_match(requested_album: str, candidate_album: str) -> bool:
     """Мягкая проверка: все значимые слова названия альбома есть в кандидате."""
     req_tokens = [
-        w for w in re.findall(r"[^\W_]+", normalize(_normalize_quotes(requested_album)), flags=re.UNICODE)
+        w for w in re.findall(
+            r"[^\W_]+",
+            _strip_diacritics(normalize(_normalize_quotes(requested_album))),
+            flags=re.UNICODE,
+        )
         if len(w) >= 3
     ]
     if not req_tokens:
         return False
-    cand_norm = re.sub(r'\s+', ' ', normalize(_normalize_quotes(candidate_album))).strip()
+    cand_norm = re.sub(
+        r'\s+', ' ',
+        _strip_diacritics(normalize(_normalize_quotes(candidate_album)))
+    ).strip()
     return all(tok in cand_norm for tok in req_tokens)
 
 
@@ -443,7 +491,8 @@ def find_album(reader, artist_field: str, album_name: str,
     """
     Возвращает (лучший альбом | None, слабые кандидаты для диагностики).
     Экономит запросы: останавливается после первого запроса, если найдены
-    кандидаты по названию; при неудаче проверяет дискографию артиста.
+    кандидаты по названию; поход в дискографию делается только при признаках
+    существования артиста в выдаче Search API.
     """
     clean_artist_field = _normalize_quotes(artist_field)
     clean_album_name = _normalize_quotes(album_name)
@@ -465,6 +514,7 @@ def find_album(reader, artist_field: str, album_name: str,
 
     candidates: Dict[str, Dict] = {}
     soft_candidates: Dict[str, Dict] = {}
+    saw_matching_artist = False
 
     for query in queries:
         items = _search_albums(reader, query)
@@ -474,6 +524,8 @@ def find_album(reader, artist_field: str, album_name: str,
                 continue
             item_name_norm = _normalize_quotes(item.get('name') or '')
             a_score = _artist_score(tokens, _item_artist_names(item))
+            if a_score > 0:
+                saw_matching_artist = True
 
             if album_matches(clean_album_name, item_name_norm):
                 if album_id not in candidates:
@@ -497,19 +549,38 @@ def find_album(reader, artist_field: str, album_name: str,
     if strong_soft:
         return _pick_best(strong_soft, clean_album_name), []
 
-    disco_hit = _find_album_in_discography(
-        reader, artist_cache, tokens, clean_artist_field, clean_album_name
-    )
-    if disco_hit:
-        return disco_hit, []
+    # Если название альбома совпало 1-в-1, но артист записан необычно — принимаем с пометкой
+    req_base = _strip_diacritics(normalize(clean_album_name))
+    exact_title_only = [
+        c for c in candidates.values()
+        if _strip_diacritics(normalize(c.get('name') or '')) == req_base
+    ]
+    if len(exact_title_only) == 1:
+        only = dict(exact_title_only[0])
+        only['_artist_score'] = 0.5
+        return only, []
+
+    # В дискографию идём только если Search API вообще знает этого артиста
+    if saw_matching_artist:
+        disco_hit = _find_album_in_discography(
+            reader, artist_cache, tokens, clean_artist_field, clean_album_name
+        )
+        if disco_hit:
+            return disco_hit, []
 
     weak_all = list(candidates.values()) + list(soft_candidates.values())
     return None, weak_all
 
 
 def _track_title_similarity(requested_title: str, candidate_title: str) -> float:
-    req = re.sub(r'\s+', ' ', normalize(_normalize_quotes(requested_title))).strip()
-    cand = re.sub(r'\s+', ' ', normalize(_normalize_quotes(candidate_title))).strip()
+    req = re.sub(
+        r'\s+', ' ',
+        _strip_diacritics(normalize(_normalize_quotes(requested_title)))
+    ).strip()
+    cand = re.sub(
+        r'\s+', ' ',
+        _strip_diacritics(normalize(_normalize_quotes(candidate_title)))
+    ).strip()
     if not req or not cand:
         return 0.0
     if req == cand:
@@ -744,39 +815,6 @@ def choose_playlist(reader) -> Tuple[Optional[str], Optional[str]]:
         return playlist_id, _get_playlist_name(reader, playlist_id) or raw
 
 
-def _update_description(reader, playlist_id: str, *, albums_total: int,
-                        albums_found: int, tracks_count: int,
-                        added: int, skipped: int, replaced: bool) -> bool:
-    """Одна строка через ' · ', ≤300 символов (Spotify не принимает \\n)."""
-    parts = [
-        "📋 Album list",
-        f"Альбомов: {albums_found}/{albums_total}",
-        f"Треков: {tracks_count}",
-    ]
-    if replaced:
-        parts.append("Заливка: Заменить")
-    elif skipped:
-        parts.append(f"Заливка: +{added} (проп. {skipped})")
-    else:
-        parts.append(f"Заливка: +{added}")
-    parts.append(f"🔄 {datetime.now().strftime('%Y-%m-%d %H:%M')}")
-
-    description = " · ".join(parts)
-    if len(description) > DESCRIPTION_MAX_LEN:
-        description = description[:DESCRIPTION_MAX_LEN - 3] + "..."
-
-    try:
-        reader.sp.playlist_change_details(playlist_id, description=description)
-        reader.api_calls += 1
-        print(con.muted(
-            f"   📝 Описание плейлиста обновлено ({len(description)}/{DESCRIPTION_MAX_LEN})"
-        ))
-        return True
-    except Exception as e:
-        print(con.warn(f"   ⚠️  Не удалось обновить описание: {e}"))
-        return False
-
-
 def upload_to_playlist(reader, tracks: List[Dict], *,
                        albums_total: int, albums_found: int) -> bool:
     playlist_id, playlist_name = choose_playlist(reader)
@@ -840,8 +878,9 @@ def upload_to_playlist(reader, tracks: List[Dict], *,
     print(f"   Всего в плейлисте: {con.highlight(str(len(tracks_for_cache)))}")
 
     PlaylistCache().save_playlist_tracks(playlist_id, playlist_name, tracks_for_cache)
-    _update_description(
-        reader, playlist_id,
+    update_album_list_description(
+        reader,
+        playlist_id,
         albums_total=albums_total,
         albums_found=albums_found,
         tracks_count=len(tracks_for_cache),
@@ -884,6 +923,7 @@ def main():
     db_cache = DBCache()
     lookup_cache = _load_lookup_cache()
     lookup_dirty = False
+    now_ts = time.time()
 
     session_start_api = reader.api_calls
     collected: List[Dict] = []
@@ -935,16 +975,29 @@ def main():
             f"{con.muted(f'· в копилке: {len(collected)} · API: {used}')}"
         )
 
-        spinner = Spinner("Поиск альбома и проверка...")
-        spinner.start()
         lkey = _lookup_key(artist_field, album_name)
         cached_hit = lookup_cache.get(lkey)
 
+        if (
+            cached_hit
+            and cached_hit.get('kind') == 'miss'
+            and (now_ts - float(cached_hit.get('ts', 0))) < MISS_CACHE_TTL_SEC
+        ):
+            print(con.muted("   ⏭️  пропущено (в кэше ненайденного за последние 24ч)"))
+            report['not_found'].append(f"{artist_field} — {album_name}")
+            pbar.update(i, suffix=f"· новых: {len(collected)}")
+            continue
+
+        spinner = Spinner("Поиск альбома и проверка...")
+        spinner.start()
+
         try:
             if cached_hit and cached_hit.get('kind') == 'album' and cached_hit.get('id'):
-                album = _fetch_album_by_id(reader, cached_hit['id'])
-                if album:
-                    album['_artist_score'] = cached_hit.get('artist_score', 1.0)
+                album = _album_from_lookup_entry(cached_hit)
+                if album is None:
+                    album = _fetch_album_by_id(reader, cached_hit['id'])
+                    if album:
+                        album['_artist_score'] = cached_hit.get('artist_score', 1.0)
                 weak = []
                 track_hit = None
             elif cached_hit and cached_hit.get('kind') == 'track' and cached_hit.get('id'):
@@ -1004,6 +1057,8 @@ def main():
                     message += f" (похожие альбомы: {'; '.join(hints)})"
                 print(con.error(f"   ❌ {message}"))
                 report['not_found'].append(f"{artist_field} — {album_name}")
+                lookup_cache[lkey] = {'kind': 'miss', 'ts': now_ts}
+                lookup_dirty = True
                 pbar.update(i, suffix=f"· новых: {len(collected)}")
                 continue
 
@@ -1068,6 +1123,11 @@ def main():
             lookup_cache[lkey] = {
                 'kind': 'album',
                 'id': album['id'],
+                'name': album.get('name', '?'),
+                'release_date': album.get('release_date', ''),
+                'album_type': album.get('album_type', 'album'),
+                'total_tracks': album.get('total_tracks', 0),
+                'artists': _item_artist_names(album),
                 'artist_score': album.get('_artist_score', 1.0),
             }
             lookup_dirty = True

@@ -3,6 +3,12 @@
 Удаление прослушанных треков из плейлиста
 С системой бэкапов (без проверки через API — tracks.total ненадёжен)
 
+v1.4: обновление комментария (description) плейлиста через
+  utils.playlist_description с актуальным числом треков после очистки.
+
+v1.3: пакетный мягкий поиск (find_tracks_batch_soft) при проверке треков
+  в БД для учёта ремастеров и fuzzy-совпадений.
+
 v1.2 (сессия 29): поиск по всем словам (word-AND) с fuzzy per-word.
   Проблема v1.1: подстрочный поиск — `retro soul` не находил
   `Retro Sout — Discover Artists` (опечатка в имени). Теперь:
@@ -27,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.spotify_client import SpotifyPlaylistReader
 from utils.progress_bar import Spinner, ProgressBar
 from utils.playlist_cache import PlaylistCache
+from utils.playlist_description import update_after_clean_description
 from utils.db_cache import DBCache
 
 # ========== НАСТРОЙКИ ==========
@@ -153,7 +160,7 @@ def format_track_for_display(idx, track, db_data=None):
             try:
                 last_played_dt = datetime.fromisoformat(last_played)
                 date_str = last_played_dt.strftime('%d.%m.%Y')
-            except:
+            except Exception:
                 date_str = 'дата неизвестна'
         else:
             date_str = 'дата неизвестна'
@@ -233,10 +240,12 @@ def confirm_action(playlist_name, tracks_to_delete, total_count):
 
 def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
     """Очищает плейлист по ID"""
+    current_description = None
     try:
         playlist = reader.sp.playlist(playlist_id)
         reader.api_calls += 1
         playlist_name = playlist.get('name', 'Без названия')
+        current_description = playlist.get('description')
         print(f"\n📝 Плейлист: {playlist_name}")
     except Exception as e:
         print(f"⚠️ Не удалось получить информацию: {e}")
@@ -275,7 +284,7 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
     print(f"\n🔍 Проверка треков в БД...")
     spinner = Spinner("Анализ треков...")
     spinner.start()
-    result = db_cache.find_tracks_batch(tracks)
+    result = db_cache.find_tracks_batch_soft(tracks)
     spinner.stop()
 
     found_in_db = result['found']
@@ -356,7 +365,7 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
                 print(f"\n❌ Ошибка при удалении: {e}")
                 print(f"\n💾 БЭКАП СОХРАНЁН: {backup_path}")
                 print(f"   Статус: pending (НЕ удалён).")
-                print(f"   Восстановить можно через меню (пункт 5).")
+                print(f"   Восстановить можно через меню (пункт 6).")
                 return False
 
             if i + CHUNK_SIZE < len(uris_to_remove):
@@ -370,6 +379,22 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
 
         playlist_cache.confirm_backup(playlist_id)
 
+        if current_description is None:
+            try:
+                pl_info = reader.sp.playlist(playlist_id)
+                reader.api_calls += 1
+                current_description = (pl_info or {}).get('description')
+            except Exception:
+                current_description = None
+
+        update_after_clean_description(
+            reader,
+            playlist_id,
+            tracks_count=len(remaining_tracks),
+            removed_count=len(uris_to_remove),
+            current_description=current_description,
+        )
+
         print(f"📊 В плейлисте должно быть {len(remaining_tracks)} треков")
         print(f"💾 Бэкап помечен как 'success' (удалится при выходе)")
         return True
@@ -378,7 +403,7 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
         pb.finish("⚠️ Прервано пользователем")
         print(f"\n💾 БЭКАП СОХРАНЁН: {backup_path}")
         print(f"   Статус: pending (НЕ удалён).")
-        print(f"   Восстановить можно через меню (пункт 5).")
+        print(f"   Восстановить можно через меню (пункт 6).")
         return False
 
 
