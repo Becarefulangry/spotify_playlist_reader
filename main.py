@@ -5,7 +5,8 @@ Spotify Playlist Reader - Централизованное меню
 import sys
 import os
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, PROJECT_ROOT)
 
 from utils import input_helpers
 input_helpers.patch()
@@ -93,6 +94,7 @@ def print_menu():
     print("  9. 🎵 Bands you should listen to — напоминание о забытых альбомах")
     print("  10. 📋 Album list — добавить конкретные альбомы в плейлист")
     print("  11. 🤖 Discover Agent — пакетный сбор и выгрузка плейлистов")
+    print("  12. 🔄 Синхронизировать БД (Supabase → локальный PostgreSQL)")
     print("-" * 70)
     print("  e. Выход")
     print("-" * 70)
@@ -100,7 +102,9 @@ def print_menu():
 
 def run_script(script_name):
     try:
-        scripts_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scripts')
+        if PROJECT_ROOT not in sys.path:
+            sys.path.insert(0, PROJECT_ROOT)
+        scripts_dir = os.path.join(PROJECT_ROOT, 'scripts')
         if scripts_dir not in sys.path:
             sys.path.insert(0, scripts_dir)
         module = __import__(script_name)
@@ -110,6 +114,16 @@ def run_script(script_name):
             print(f"❌ В скрипте {script_name}.py нет функции main()")
     except ImportError as e:
         print(f"❌ Ошибка импорта: {e}")
+    except Exception as e:
+        print(f"❌ Ошибка: {e}")
+
+
+def run_db_sync():
+    try:
+        from scripts.db_sync.sync_to_local_db import main as sync_main
+        sync_main()
+    except ImportError as e:
+        print(f"❌ Ошибка импорта сервиса синхронизации БД: {e}")
     except Exception as e:
         print(f"❌ Ошибка: {e}")
 
@@ -310,8 +324,15 @@ def main():
             run_script('discover_agent')
             input("\nНажмите Enter для продолжения...")
 
+        elif choice == '12':
+            print("\n" + "=" * 70)
+            print("🔄 ЗАПУСК: Синхронизация БД (Supabase → локальный PostgreSQL)")
+            print("=" * 70)
+            run_db_sync()
+            input("\nНажмите Enter для продолжения...")
+
         else:
-            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-11 или 'e' для выхода.")
+            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-12 или 'e' для выхода.")
             input("Нажмите Enter для продолжения...")
 
 
