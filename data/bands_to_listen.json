@@ -1,209 +1,1800 @@
 {
   "playlist_id": "5WjOr9a8xcZ5EbNirlxtVs",
   "artists": [
-    { "name": "Arctic Monkeys", "enabled": true, "group": "00s-indie-revival", "priority": 1, "include_singles": false, "id": "7Ln80lUS6He07XvHI8qqHH", "linked": [
-      { "name": "Alex Turner", "enabled": true, "include_singles": true, "id": "1ctkBmvz80MGyi72Ix055S" },
-      { "name": "Miles Kane", "enabled": true, "include_singles": false, "id": "3M0H4efyA5YcijrKlaKbYn" },
-      { "name": "The Last Shadow Puppets", "enabled": true, "include_singles": true, "id": "2Z7UcsdweVlRbAk5wH5fsf" }] },
-    { "name": "Interpol", "enabled": true, "group": "post-punk-revival", "priority": 1, "include_singles": false, "id": "3WaJSfKnzc65VDgmj2zU8B", "linked": [
-      { "name": "Paul Banks", "enabled": true, "include_singles": true, "id": "6h7Y3QR7IjzAD05Qw5QYO4" },
-      { "name": "Muzz", "enabled": true, "include_singles": true, "id": "4nZTcwItN2j9H21sJBZ2Nq" },
-      { "name": "Julian Plenti", "enabled": true, "include_singles": true, "id": "4RlEYUI2Q5gKfDn1VwKQpK" }] },
-    { "name": "Pulp", "enabled": true, "group": "britpop", "priority": 1, "include_singles": false, "id": "36E7oYfz3LLRto6l2WmDcD", "linked": [
-      { "name": "Jarvis Cocker", "enabled": true, "include_singles": false, "id": "13W7XLRXdWeLmIu9vacE1w" }] },
-    { "name": "Kings of Leon", "enabled": true, "group": "00s-indie-revival", "priority": 1, "include_singles": false, "id": "2qk9voo8llSGYcZ6xrBzKx" },
-    { "name": "Morrissey", "enabled": true, "group": "postpunk-80s", "priority": 1, "include_singles": false, "id": "3iTsJGG39nMg9YiolUgLMQ", "linked": [
-      { "name": "The Smiths", "enabled": true, "include_singles": false, "id": "3yY2gUcIsjMr8hjo51PoJ8" }] },
-    { "name": "David Bowie", "enabled": true, "group": "classic-60s-70s", "priority": 1, "include_singles": false, "id": "0oSGxfWSnnOXhD2fKuz2Gy" },
-    { "name": "Tindersticks", "enabled": true, "group": "90s", "priority": 1, "include_singles": false, "id": "3dmSPhg0tdao8ePj4pySJ5", "linked": [
-      { "name": "Stuart A. Staples", "enabled": true, "include_singles": false, "id": "70gvc4NvTwgBpEB1goYy8z" }] },
-    { "name": "Broken Social Scene", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "7lOJ7WXyopaxri0dbOiZkd", "linked": [
-      { "name": "Kevin Drew", "enabled": true, "include_singles": false, "id": "64RGS9OBGsUWkopEtO5Cz7" },
-      { "name": "Brendan Canning", "enabled": true, "include_singles": false, "id": "7skXrkPdNI8qUFLjFiIvOz" }] },
-    { "name": "Motorama", "enabled": true, "group": "10s-20s-new", "priority": 1, "include_singles": false, "id": "3j0kMFxXTTYsuw1twLClw3", "linked": [
-      { "name": "Utro", "enabled": true, "include_singles": true, "id": "3KzQbvnYBpg4JNgZnPeCx2" },
-      { "name": "Leto V Gorode", "enabled": true, "include_singles": true, "id": "53HS3Q2ycZ3mAyuy9ptXBd" },
-      { "name": "ТЭЦ", "enabled": true, "include_singles": true, "id": "5q0bPThTZPQDTLWfpT1Grl" }] },
-    { "name": "The National", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "2cCUtGK9sDU2EoElnk0GNB", "linked": [
-      { "name": "Matt Berninger", "enabled": true, "include_singles": false, "id": "27jRNjIvlUcGN7FBRDnqhp" }] },
-    { "name": "Nick Cave & The Bad Seeds", "enabled": true, "group": "postpunk-80s", "priority": 1, "include_singles": false, "id": "4UXJsSlnKd7ltsrHebV79Q", "linked": [
-      { "name": "Nick Cave", "enabled": true, "include_singles": false, "id": "1RM5gp0RFfjpJhCYFPB30p" },
-      { "name": "Grinderman", "enabled": true, "include_singles": false, "id": "0IpDaO9A1OW1h0YChKzVaX" }] },
-    { "name": "Queen", "enabled": true, "group": "classic-60s-70s", "priority": 1, "include_singles": false, "id": "1dfeR4HaWDbWqFHLkxsg1d", "linked": [
-      { "name": "Freddie Mercury", "enabled": true, "include_singles": false, "id": "4M1FpEWs2PeYfJe7xxJfhH" }] },
-    { "name": "Modest Mouse", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "1yAwtBaoHLEDWAnWR87hBT", "linked": [
-      { "name": "Ugly Casanova", "enabled": true, "include_singles": false, "id": "6LAwiATl5lQ3Uwh3llJpJI" }] },
-    { "name": "Pink Floyd", "enabled": true, "group": "classic-60s-70s", "priority": 1, "include_singles": false, "id": "0k17h0D3J5VfsdmQ1iZtE9" },
-    { "name": "The Cure", "enabled": true, "group": "postpunk-80s", "priority": 1, "include_singles": false, "id": "7bu3H8JO7d0UbMoVzbo70s" },
-    { "name": "Marvin Gaye", "enabled": true, "group": "classic-60s-70s", "priority": 1, "include_singles": false, "id": "3koiLjNrgRTNbOwViDipeA" },
-    { "name": "Bon Iver", "enabled": true, "group": "folk-intimate", "priority": 1, "include_singles": false, "id": "4LEiUm1SRbFMgfqnQTwUbQ" },
-    { "name": "Iron & Wine", "enabled": true, "group": "folk-intimate", "priority": 1, "include_singles": false, "id": "4M5nCE77Qaxayuhp3fVn4V" },
-    { "name": "Spoon", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "0K1q0nXQ8is36PzOKAMbNe" },
-    { "name": "TV On The Radio", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "3HJIB8sYPyxrFGuwvKXSLR" },
-    { "name": "Mac DeMarco", "enabled": true, "group": "10s-20s-new", "priority": 1, "include_singles": false, "id": "3Sz7ZnJQBIHsXLUSo0OQtM" },
-    { "name": "Oasis", "enabled": true, "group": "britpop", "priority": 1, "include_singles": false, "id": "2DaxqgrOhkeH0fpeiQq2f4", "linked": [
-      { "name": "Liam Gallagher", "enabled": true, "include_singles": false, "id": "6sN51vEARnAAdBw1IKZ8Q9" },
-      { "name": "Noel Gallagher's High Flying Birds", "enabled": true, "include_singles": false, "id": "7sjttK1WcZeyLPn3IsQ62L" },
-      { "name": "Beady Eye", "enabled": true, "include_singles": false, "id": "5yBDILLJyNFAjFpECkk7ys" }] },
-    { "name": "Roxy Music", "enabled": true, "group": "new-wave-70s-80s", "priority": 1, "include_singles": false, "id": "3fhOTtm0LBJ3Ojn4hIljLo", "linked": [
-      { "name": "Bryan Ferry", "enabled": true, "include_singles": false, "id": "5RNFFojXkPRmlJZIwXeKQC" }] },
-    { "name": "The Police", "enabled": true, "group": "new-wave-70s-80s", "priority": 1, "include_singles": false, "id": "5NGO30tJxFlKixkPSgXcFE", "linked": [
-      { "name": "Sting", "enabled": true, "include_singles": false, "id": "0Ty63ceoRnnJKVEYP0VQpk" }] },
-    { "name": "Depeche Mode", "enabled": true, "group": "new-wave-70s-80s", "priority": 1, "include_singles": false, "id": "762310PdDnwsDxAQxzQkfX", "linked": [
-      { "name": "Dave Gahan", "enabled": true, "include_singles": false, "id": "7hKXTmrq3ZppBx881yBbOr" },
-      { "name": "Martin Gore", "enabled": true, "include_singles": false, "id": "6KQQ6ka4Thwww3kjYqrG0F" }] },
-    { "name": "George Michael", "enabled": true, "group": "", "priority": 1, "include_singles": false, "id": "19ra5tSw0tWufvUp8GotLo", "linked": [
-		  { "name": "Wham!", "enabled": true, "include_singles": true, "id": "5lpH0xAS4fVfLkACg9DAuM" }] },
-
-    { "name": "City and Colour", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "74gcBzlQza1bSfob90yRhR" },
-    { "name": "Cold War Kids", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 2, "include_singles": false, "id": "6VDdCwrBM4qQaGxoAyxyJC" },
-    { "name": "Drugdealer", "enabled": true, "group": "10s-20s-new", "priority": 2, "include_singles": false, "id": "0tMnuEXTeJeHbslcV8OybJ" },
-    { "name": "Blur", "enabled": true, "group": "britpop", "priority": 2, "include_singles": false, "id": "7MhMgCo0Bl0Kukl93PZbYS", "linked": [
-      { "name": "Damon Albarn", "enabled": true, "include_singles": false, "id": "0O98jlCaPzvsoei6U5jfEL" },
-      { "name": "The Good, the Bad & the Queen", "enabled": true, "include_singles": false, "id": "6iy8nrBbtL57i4eUttHTww" },
-      { "name": "Graham Coxon", "enabled": true, "include_singles": false, "id": "7ueZp29tCNwjIj4yAMTEaC" }] },
-    { "name": "Big Thief", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "5QdyldG4Fl4TPiOIeMNpBZ", "linked": [
-      { "name": "Adrianne Lenker", "enabled": true, "include_singles": false, "id": "4aKWmkWAKviFlyvHYPTNQY" },
-      { "name": "Buck Meek", "enabled": true, "include_singles": false, "id": "4mYY0UqYdvgdz60psupYBR" }] },
-    { "name": "Everything But The Girl", "enabled": true, "group": "pop", "priority": 2, "include_singles": false, "id": "13ccXrK7AmXb4TddMkE7jy", "linked": [
-      { "name": "Ben Watt", "enabled": true, "include_singles": false, "id": "4RIOH6XCUt1Xr8NLUj2u66" },
-      { "name": "Tracey Thorn", "enabled": true, "include_singles": false, "id": "7xFnmid57ZE6iWEXdEXO3b" }] },
-    { "name": "The Verve", "enabled": true, "group": "britpop", "priority": 2, "include_singles": false, "id": "2cGwlqi3k18jFpUyTrsR84", "linked": [
-      { "name": "Richard Ashcroft", "enabled": true, "include_singles": false, "id": "1HGTHrRQkw0BtevSo1jucU" }] },
-    { "name": "Father John Misty", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "2kGBy2WHvF0VdZyqiVCkDT" },
-    { "name": "Jens Lekman", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "7tzI4rSFTHafjF18ZrNZWx" },
-    { "name": "The Strokes", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 2, "include_singles": false, "id": "0epOFNiUfyON9EYx7Tpr6V", "linked": [
-      { "name": "Nickel Eye", "enabled": true, "include_singles": false, "id": "5G1qgnKxOcNoFvJtQMvl87" },
-      { "name": "Julian Casablancas", "enabled": true, "include_singles": false, "id": "1rAv1GhTQ2rmG94p9lU3rB" },
-      { "name": "Albert Hammond Jr.", "enabled": true, "include_singles": false, "id": "1Li0eIWeMeWcOOWpImcG9H" },
-      { "name": "The Voidz", "enabled": true, "include_singles": false, "id": "4nUBBtLtzqZGpdiynTJbYJ" }] },
-    { "name": "The Walkmen", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 2, "include_singles": false, "id": "6kFay2DQ5aZfeu5OsrF3Pw", "linked": [
-      { "name": "Hamilton Leithauser", "enabled": true, "include_singles": false, "id": "3ZXXJ9nO1Dn9B0AJ25eAQY" }] },
-    { "name": "Kevin Morby", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "6fxk3UXHTFYET8qCT9WlBF" },
-    { "name": "King Krule", "enabled": true, "group": "10s-20s-new", "priority": 2, "include_singles": false, "id": "4wyNyxs74Ux8UIDopNjIai", "linked": [
-      { "name": "Archy Marshall", "enabled": true, "include_singles": false, "id": "2pLvihTVAElhBCw7HcrIUC" }] },
-    { "name": "Kurt Vile", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 2, "include_singles": false, "id": "5gspAQIAH8nJUrMYgXjCJ2" },
-    { "name": "Lana Del Rey", "enabled": true, "group": "pop", "priority": 2, "include_singles": false, "id": "00FQb4jTyendYWaN8pK0wa" },
-    { "name": "Leif Vollebekk", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "3jzXlBF2157k4exx7idecs" },
-    { "name": "Lord Huron", "enabled": true, "group": "folk-intimate", "priority": 2, "include_singles": false, "id": "6ltzsmQQbmdoHHbLZ4ZN25" },
-    { "name": "My Morning Jacket", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 2, "include_singles": false, "id": "43O3c6wewpzPKwVaGEEtBM", "linked": [
-      { "name": "Jim James", "enabled": true, "include_singles": false, "id": "1MhtYlJvUqfd2EgHSQTGK4" }] },
-    { "name": "Robert Earl Thomas", "enabled": true, "group": "10s-20s-new", "priority": 2, "include_singles": false, "id": "3S374ymk0ppI4PGlNV6jMZ" },
-    { "name": "Bloc Party", "enabled": true, "group": "00s-indie-revival", "priority": 2, "include_singles": false, "id": "3MM8mtgFzaEJsqbjZBSsHJ" },
-    { "name": "Editors", "enabled": true, "group": "post-punk-revival", "priority": 2, "include_singles": false, "id": "6e9wIFWhBPHLE9bXK8gtBI" },
-
-    { "name": "Sade", "enabled": true, "group": "pop", "priority": 3, "include_singles": false, "id": "47zz7sob9NUcODy0BTDvKx" },
-    { "name": "Sea Power", "enabled": true, "group": "00s-indie-revival", "priority": 3, "include_singles": false, "id": "5zhn89Em2jWUUWdpcLO3YL" },
-    { "name": "The Decemberists", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "7ITd48RbLVpUfheE7B86o2" },
-    { "name": "Mazzy Star", "enabled": true, "group": "postpunk-80s", "priority": 3, "include_singles": false, "id": "37w38cCSGgKLdayTRjna4W" },
-    { "name": "The War On Drugs", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "6g0mn3tzAds6aVeUYRsryU" },
-    { "name": "The Beatles", "enabled": true, "group": "classic-60s-70s", "priority": 3, "include_singles": false, "id": "3WrFJ7ztbogyGnTHbHJFl2" },
-    { "name": "Beach House", "enabled": true, "group": "10s-20s-new", "priority": 3, "include_singles": false, "id": "56ZTgzPBDge0OvCGgMO3OY" },
-    { "name": "Fink", "enabled": true, "group": "folk-intimate", "priority": 3, "include_singles": false, "id": "2t9yJDJIEtvPmr2iRIdqBf" },
-    { "name": "Arcade Fire", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "3kjuyTCjPG1WMFCiyc5IuB" },
-    { "name": "Dr. Dog", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "4mLJ3XfOM5FPjSAWdQ2Jk7" },
-    { "name": "Lambchop", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "2Lhs0asnFQiLuntn3s8p78" },
-    { "name": "Radiohead", "enabled": true, "group": "britpop", "priority": 3, "include_singles": false, "id": "4Z8W4fKeB5YxbusRsdQVPb", "linked": [
-      { "name": "Thom Yorke", "enabled": true, "include_singles": false, "id": "4CvTDPKA6W06DRfBnZKrau" },
-      { "name": "The Smile", "enabled": true, "include_singles": false, "id": "6styCzc1Ej4NxISL0LiigM" },
-      { "name": "Ed O'Brien", "enabled": true, "include_singles": false, "id": "3E7aH1Yv84NoaP9JWcrMpE" },
-      { "name": "Atoms for Peace", "enabled": true, "include_singles": false, "id": "7tA9Eeeb68kkiG9Nrvuzmi" }] },
-    { "name": "Ronald Langestraat", "enabled": true, "group": "10s-20s-new", "priority": 3, "include_singles": false, "id": "5QRwZZSW7an5dMJFKQgnge" },
-    { "name": "Cocteau Twins", "enabled": true, "group": "postpunk-80s", "priority": 3, "include_singles": false, "id": "5Wabl1lPdNOeIn0SQ5A1mp" },
-    { "name": "Talking Heads", "enabled": true, "group": "postpunk-80s", "priority": 3, "include_singles": false, "id": "2x9SpqnPi8rlE9pjHBwmSC", "linked": [
-      { "name": "David Byrne", "enabled": true, "include_singles": false, "id": "20vuBdFblWUo2FCOvUzusB" }] },
-    { "name": "Red Hot Chili Peppers", "enabled": true, "group": "90s", "priority": 3, "include_singles": false, "id": "0L8ExT028jH3ddEcZwqJJ5", "linked": [
-      { "name": "Flea", "enabled": true, "include_singles": false, "id": "0Xl5J6iOgiQHFqgri7TF8j" },
-      { "name": "John Frusciante", "enabled": true, "include_singles": false, "id": "7rN3Agir6FaZNfhf5V7mfN" }] },
-    { "name": "Durand Jones & The Indications", "enabled": true, "group": "pop", "priority": 3, "include_singles": false, "id": "6TVVIyd0fsRDGg6WzHKyTP", "linked": [
-      { "name": "Durand Jones", "enabled": true, "include_singles": true, "id": "099J9XcZ0A8kXtBANb5WCs" }] },
-    { "name": "Jungle", "enabled": true, "group": "pop", "priority": 3, "include_singles": false, "id": "59oA5WbbQvomJz2BuRG071", "linked": [
-      { "name": "Loaded Honey", "enabled": true, "include_singles": true, "id": "2vTfPvhJkpW1DTjmMvHjOB" }] },
-    { "name": "SAULT", "enabled": true, "group": "pop", "priority": 3, "include_singles": false, "id": "1uRxRKC7d9zwYGSRflTKDR" },
-    { "name": "Belle and Sebastian", "enabled": true, "group": "00s-indie-revival", "priority": 3, "include_singles": false, "id": "4I2BJf80C0skQpp1sQmA0h" },
-    { "name": "Foals", "enabled": true, "group": "00s-indie-revival", "priority": 3, "include_singles": false, "id": "6FQqZYVfTNQ1pCqfkwVFEa" },
-    { "name": "The xx", "enabled": true, "group": "10s-20s-new", "priority": 3, "include_singles": false, "id": "3iOvXCl6edW5Um0fXEBRXy" },
-
-    { "name": "Franz Ferdinand", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "0XNa1vTidXlvJ2gHSsRi4A" },
-    { "name": "Devendra Banhart", "enabled": true, "group": "folk-intimate", "priority": 4, "include_singles": false, "id": "1YZEoYFXx4AxVv13OiOPvZ" },
-    { "name": "Daniel Knox", "enabled": true, "group": "folk-intimate", "priority": 4, "include_singles": false, "id": "1DqJC9StXQPlxnOZomFvkb" },
-    { "name": "Rage Against The Machine", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "2d0hyoQ5ynDBnkvAbJKORj" },
-    { "name": "Erlend Øye", "enabled": true, "group": "folk-intimate", "priority": 4, "include_singles": false, "id": "12AnGvqOxseM5VJLyO5yBs", "linked": [
-      { "name": "Kings of Convenience", "enabled": true, "include_singles": false, "id": "41AbNVba2ccpmcc9QtOJE7" },
-      { "name": "The Whitest Boy Alive", "enabled": true, "include_singles": false, "id": "1qcU8NabUQ5efQf8UGW6CV" }] },
-    { "name": "Iceage", "enabled": true, "group": "10s-20s-new", "priority": 4, "include_singles": false, "id": "03hlOXqRyyXO3ectp3eEbU" },
-    { "name": "The White Stripes", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "4F84IBURUo98rz4r61KF70", "linked": [
-      { "name": "The Dead Weather", "enabled": true, "include_singles": false, "id": "4AZab8zo2nTYd7ORDmQu0V" },
-      { "name": "The Raconteurs", "enabled": true, "include_singles": false, "id": "4wo1267SJuUfHgasdlfNfc" },
-      { "name": "Jack White", "enabled": true, "include_singles": false, "id": "4FZ3j1oH43e7cukCALsCwf" }] },
-    { "name": "Portishead", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "6liAMWkVf5LH7YR9yfFy1Y", "linked": [
-      { "name": "Beth Gibbons", "enabled": true, "include_singles": false, "id": "6Lt6KFXX3P0v6vfrynQAMo" }] },
-    { "name": "Mumiy Troll", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "6rY1h3kpqbTquyR3qYWo08" },
-    { "name": "Leonard Cohen", "enabled": true, "group": "classic-60s-70s", "priority": 4, "include_singles": false, "id": "5l8VQNuIg0turYE1VtM9zV" },
-    { "name": "The Flaming Lips", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 4, "include_singles": false, "id": "16eRpMNXSQ15wuJoeqguaB" },
-    { "name": "Stereolab", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "3Rj0tDHoX7C5NFq5DKIpHt" },
-    { "name": "Van Morrison", "enabled": true, "group": "classic-60s-70s", "priority": 4, "include_singles": false, "id": "44NX2ffIYHr6D4n7RaZF7A" },
-    { "name": "Medium Build", "enabled": true, "group": "10s-20s-new", "priority": 4, "include_singles": false, "id": "3C6wmSgnZuqxVQyBWujBsn" },
-    { "name": "Future Islands", "enabled": true, "group": "10s-20s-new", "priority": 4, "include_singles": false, "id": "1WvvwcQx0tj6NdDhZZ2zZz" },
-    { "name": "Richard Hawley", "enabled": true, "group": "folk-intimate", "priority": 4, "include_singles": false, "id": "1ZsnHGOLYFg8CAHQQBc1ut" },
-    { "name": "I Am Kloot", "enabled": true, "group": "folk-intimate", "priority": 4, "include_singles": false, "id": "4IDoKaZIEacb3QncU8RQMp", "linked": [
-      { "name": "John Bramwell", "enabled": true, "include_singles": false, "id": "4CGJUyfqB3KtR9SK3FFGv6" }] },
-    { "name": "Bob Dylan", "enabled": true, "group": "classic-60s-70s", "priority": 4, "include_singles": false, "id": "74ASZWbe4lXaubB36ztrGX" },
-    { "name": "The Libertines", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "4fSPtBgFPZzygkY6MehwQ7", "linked": [
-      { "name": "Carl Barât", "enabled": true, "include_singles": false, "id": "4witOSloY5fbZOrzjyhpzk" },
-      { "name": "Dirty Pretty Things", "enabled": true, "include_singles": false, "id": "6fHETUBbKmdmgybtFOFQuc" },
-      { "name": "Peter Doherty", "enabled": true, "include_singles": false, "id": "0ikiOZC4SDG6OrgHLESydg" },
-      { "name": "Babyshambles", "enabled": true, "include_singles": false, "id": "0IBAqjHG8DSaD7PPCGnGiZ" }] },
-    { "name": "She Wants Revenge", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "2zRt0sfxNnqI8gLR7d8gWt", "linked": [
-      { "name": "Warfield", "enabled": true, "include_singles": false, "id": "3Jb5mSCM0lBdaACWt4XM3y" }] },
-    { "name": "The Stone Roses", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "1lYT0A0LV5DUfxr6doRP3d", "linked": [
-      { "name": "Ian Brown", "enabled": true, "include_singles": false, "id": "3s398TKZNahAURRacx7oIT" }] },
-    { "name": "Massive Attack", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "6FXMGgJwohJLUSr5nVlf9X", "linked": [
-      { "name": "UNKLE", "enabled": true, "include_singles": false, "id": "2nszamLjZFgu3Yx77mKxuC" }] },
-    { "name": "Wild Beasts", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "4zrFO6P7G6EZry0pfxMfKT", "linked": [
-      { "name": "Hayden Thorpe", "enabled": true, "include_singles": false, "id": "2oTq85rZFxkflPCbDUGs6d" }] },
-    { "name": "The Horrors", "enabled": true, "group": "post-punk-revival", "priority": 4, "include_singles": false, "id": "7EFB09NxZrMi9pGlOnuBpd" },
-    { "name": "Primal Scream", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "3wury2nd8idV4GecUg5xze", "linked": [
-      { "name": "Bobby Gillespie", "enabled": true, "include_singles": false, "id": "77aJXR27gzqvC7CEko5h3o" }] },
-    { "name": "The Killers", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "0C0XlULifJtAgn6ZNCW2eu", "linked": [
-      { "name": "Brandon Flowers", "enabled": true, "include_singles": false, "id": "18Zv2g2vUcEGqJf6WnjfXN" }] },
-    { "name": "Joy Division", "enabled": true, "group": "postpunk-80s", "priority": 4, "include_singles": false, "id": "432R46LaYsJZV2Gmc4jUV5", "linked": [
-      { "name": "New Order", "enabled": true, "include_singles": false, "id": "0yNLKJebCb8Aueb54LYya3" }] },
-    { "name": "Spencer Krug", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 4, "include_singles": false, "id": "57ebZKL4lpVlngdaBDuQYG", "linked": [
-      { "name": "Wolf Parade", "enabled": true, "include_singles": false, "id": "0XSqX2PB3C5dTMv7SZaxSm" },
-      { "name": "Moonface", "enabled": true, "include_singles": false, "id": "0h1JqR0KD88ru6f5yUd7Lh" },
-      { "name": "Sunset Rubdown", "enabled": true, "include_singles": false, "id": "4kmq4NmMAD2EB24v6Il3qr" }] },
-    { "name": "Jay-Jay Johanson", "enabled": true, "group": "90s", "priority": 4, "include_singles": false, "id": "4hzC9WUUy3cFituT71tzB4" },
-    { "name": "Kasabian", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "11wRdbnoYqRddKBrpHt4Ue" },
-    { "name": "Maximo Park", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "048FBwXjFYBWxSggPDipic" },
-    { "name": "The Rakes", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "7mDQwcnDUGuSoggxbUtVc1" },
-    { "name": "Cold Cave", "enabled": true, "group": "post-punk-revival", "priority": 4, "include_singles": false, "id": "1ssulsHf3JrWakLxa8yFad" }, 
-    { "name": "Destroyer", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "3QYmsBKi26wdUnK1P1xbQq" },
-    { "name": "Grizzly Bear", "enabled": true, "group": "00s-indie-revival", "priority": 4, "include_singles": false, "id": "2Jv5eshHtLycR6R8KQCdc4" },
-    { "name": "Colder", "enabled": true, "group": "post-punk-revival", "priority": 4, "include_singles": false, "id": "1z7SXnaVwt0Fnncfrz94SG" },
-    { "name": "Glass Candy", "enabled": true, "group": "pop", "priority": 4, "include_singles": false, "id": "7atGlyFY5574ph1tGMs6gD", "linked": [
-      { "name": "Chromatics", "enabled": true, "include_singles": true, "id": "4tOVIRjlWWfR1RrAxyRqTE" },
-      { "name": "Desire", "enabled": true, "include_singles": true, "id": "2OuSnRT9BKAvFuw0yoTim0" }, 
-      { "name": "Johnny Jewel", "enabled": true, "include_singles": true, "id": "2KofAEA8S0jDDXjSg6a3HR" } ] },
-
-    { "name": "Cut City", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "1eQ1qcqWuh4IhvdmhB1vY0" },
-    { "name": "Thieves Like Us", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "5miWG3FgilzOG7dy3aowZc" },
-    { "name": "Cat Party", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "5ZFXmlzznDqUXykh8Lz0mX" },
-    { "name": "Monomen", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "2ZMfz8Ueadfjwz95aFsfkO" },
-    { "name": "Dial M For Murder!", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "3gc8yqKUqi2whU2wVQXBa3" },
-    { "name": "S.C.U.M", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "4LcsPi8JoOEwJ4pMEPQgdt" },
-    { "name": "Merchandise", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "6naGTpITCSx3St2nZgxDuz" },
-    { "name": "The Organ", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "7aFKbKHCNNDNAG0jSmr9go" },
-    { "name": "Warpaint", "enabled": true, "group": "10s-20s-new", "priority": 5, "include_singles": false, "id": "3AmgGrYHXqgbmZ2yKoIVzO" },
-    { "name": "Crystal Stilts", "enabled": true, "group": "00s-indie-revival", "priority": 5, "include_singles": false, "id": "5A4VWEnsa8KsbWfOUDCp6L" },
-    { "name": "Soviet Soviet", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "5BC3lvcEEOqVrqMaPjYrgu" },
-    { "name": "Drab Majesty", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "2CSEKlTT9empsZ8vZWsrKO" },
-    { "name": "Cold Showers", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "101BwjqEzjeBNjiYDnLZwC" },
-    { "name": "Manicure", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "67w5MH6rlA7eZ01ij5PKO8" },
-    { "name": "Human Tetris", "enabled": true, "group": "post-punk-revival", "priority": 5, "include_singles": false, "id": "3wIDY01itbfdsQpMsyRZVG" },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" }
+    {
+      "name": "Arctic Monkeys",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 1,
+      "include_singles": false,
+      "id": "7Ln80lUS6He07XvHI8qqHH",
+      "linked": [
+        {
+          "name": "Alex Turner",
+          "enabled": true,
+          "include_singles": true,
+          "id": "1ctkBmvz80MGyi72Ix055S"
+        },
+        {
+          "name": "Miles Kane",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3M0H4efyA5YcijrKlaKbYn"
+        },
+        {
+          "name": "The Last Shadow Puppets",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2Z7UcsdweVlRbAk5wH5fsf"
+        }
+      ]
+    },
+    {
+      "name": "Interpol",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3WaJSfKnzc65VDgmj2zU8B",
+      "linked": [
+        {
+          "name": "Paul Banks",
+          "enabled": true,
+          "include_singles": true,
+          "id": "6h7Y3QR7IjzAD05Qw5QYO4"
+        },
+        {
+          "name": "Muzz",
+          "enabled": true,
+          "include_singles": true,
+          "id": "4nZTcwItN2j9H21sJBZ2Nq"
+        },
+        {
+          "name": "Julian Plenti",
+          "enabled": true,
+          "include_singles": true,
+          "id": "4RlEYUI2Q5gKfDn1VwKQpK"
+        }
+      ]
+    },
+    {
+      "name": "Pulp",
+      "enabled": true,
+      "group": "britpop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "36E7oYfz3LLRto6l2WmDcD",
+      "linked": [
+        {
+          "name": "Jarvis Cocker",
+          "enabled": true,
+          "include_singles": false,
+          "id": "13W7XLRXdWeLmIu9vacE1w"
+        }
+      ]
+    },
+    {
+      "name": "Kings of Leon",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 1,
+      "include_singles": false,
+      "id": "2qk9voo8llSGYcZ6xrBzKx"
+    },
+    {
+      "name": "Morrissey",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3iTsJGG39nMg9YiolUgLMQ",
+      "linked": [
+        {
+          "name": "The Smiths",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3yY2gUcIsjMr8hjo51PoJ8"
+        }
+      ]
+    },
+    {
+      "name": "David Bowie",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "0oSGxfWSnnOXhD2fKuz2Gy"
+    },
+    {
+      "name": "Tindersticks",
+      "enabled": true,
+      "group": "90s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3dmSPhg0tdao8ePj4pySJ5",
+      "linked": [
+        {
+          "name": "Stuart A. Staples",
+          "enabled": true,
+          "include_singles": false,
+          "id": "70gvc4NvTwgBpEB1goYy8z"
+        }
+      ]
+    },
+    {
+      "name": "Broken Social Scene",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 1,
+      "include_singles": false,
+      "id": "7lOJ7WXyopaxri0dbOiZkd",
+      "linked": [
+        {
+          "name": "Kevin Drew",
+          "enabled": true,
+          "include_singles": false,
+          "id": "64RGS9OBGsUWkopEtO5Cz7"
+        },
+        {
+          "name": "Brendan Canning",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7skXrkPdNI8qUFLjFiIvOz"
+        }
+      ]
+    },
+    {
+      "name": "Motorama",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3j0kMFxXTTYsuw1twLClw3",
+      "linked": [
+        {
+          "name": "Utro",
+          "enabled": true,
+          "include_singles": true,
+          "id": "3KzQbvnYBpg4JNgZnPeCx2"
+        },
+        {
+          "name": "Leto V Gorode",
+          "enabled": true,
+          "include_singles": true,
+          "id": "53HS3Q2ycZ3mAyuy9ptXBd"
+        },
+        {
+          "name": "ТЭЦ",
+          "enabled": true,
+          "include_singles": true,
+          "id": "5q0bPThTZPQDTLWfpT1Grl"
+        }
+      ]
+    },
+    {
+      "name": "The National",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 1,
+      "include_singles": false,
+      "id": "2cCUtGK9sDU2EoElnk0GNB",
+      "linked": [
+        {
+          "name": "Matt Berninger",
+          "enabled": true,
+          "include_singles": false,
+          "id": "27jRNjIvlUcGN7FBRDnqhp"
+        }
+      ]
+    },
+    {
+      "name": "Nick Cave & The Bad Seeds",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "4UXJsSlnKd7ltsrHebV79Q",
+      "linked": [
+        {
+          "name": "Nick Cave",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1RM5gp0RFfjpJhCYFPB30p"
+        },
+        {
+          "name": "Grinderman",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0IpDaO9A1OW1h0YChKzVaX"
+        }
+      ]
+    },
+    {
+      "name": "Queen",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "1dfeR4HaWDbWqFHLkxsg1d",
+      "linked": [
+        {
+          "name": "Freddie Mercury",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4M1FpEWs2PeYfJe7xxJfhH"
+        }
+      ]
+    },
+    {
+      "name": "Modest Mouse",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 1,
+      "include_singles": false,
+      "id": "1yAwtBaoHLEDWAnWR87hBT",
+      "linked": [
+        {
+          "name": "Ugly Casanova",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6LAwiATl5lQ3Uwh3llJpJI"
+        }
+      ]
+    },
+    {
+      "name": "Pink Floyd",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "0k17h0D3J5VfsdmQ1iZtE9"
+    },
+    {
+      "name": "The Cure",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "7bu3H8JO7d0UbMoVzbo70s"
+    },
+    {
+      "name": "Marvin Gaye",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3koiLjNrgRTNbOwViDipeA"
+    },
+    {
+      "name": "Miles Davis",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 1,
+      "include_singles": false,
+      "id": "0kbYTNQb4Pb1rPbbaF0pT4",
+      "linked": []
+    },
+    {
+      "name": "Bill Evans Trio",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3VEG6gxFIMfl4Cdog26avS",
+      "linked": [
+        {
+          "name": "Bill Evans",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4jXfFzeP66Zy67HM2mvIIF"
+        }
+      ]
+    },
+    {
+      "name": "John Coltrane",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2hGh5VOeeqimQFxqXvfCUf"
+    },
+    {
+      "name": "Nina Simone",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 2,
+      "include_singles": false,
+      "id": "7G1GBhoKtEPnP86X2PvEYO"
+    },
+    {
+      "name": "Makaya McCraven",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 3,
+      "include_singles": false,
+      "id": "5FnpXrrMdJVZCK54oHWqUa"
+    },
+    {
+      "name": "Billie Holiday",
+      "enabled": true,
+      "group": "jazz",
+      "priority": 3,
+      "include_singles": false,
+      "id": "1YzCsTRb22dQkh9lghPIrp"
+    },
+    {
+      "name": "Flying Lotus",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "29XOeO6KIWxGthejQqn793"
+    },
+    {
+      "name": "Madlib",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "5LhTec3c7dcqBvpLRWbMcf",
+      "linked": []
+    },
+    {
+      "name": "MF DOOM",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "2pAWfrd7WFF3XhVt9GooDL",
+      "linked": []
+    },
+    {
+      "name": "Frank Ocean",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2h93pZq0e7k5yf4dywlkpM"
+    },
+    {
+      "name": "Kendrick Lamar",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2YZyLoL8N0Wb9xBt1NhZWg"
+    },
+    {
+      "name": "Curtis Mayfield",
+      "enabled": true,
+      "group": "soul",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2AV6XDIs32ofIJhkkDevjm"
+    },
+    {
+      "name": "Thundercat",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 3,
+      "include_singles": false,
+      "id": "4frXpPxQQZwbCu3eTGnZEw"
+    },
+    {
+      "name": "BADBADNOTGOOD",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 3,
+      "include_singles": false,
+      "id": "65dGLGjkw3UbddUg2GKQoZ"
+    },
+    {
+      "name": "Dam-Funk",
+      "enabled": true,
+      "group": "beats-hiphop",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1AEcpjnSCmm53IBZQo3g9z"
+    },
+    {
+      "name": "Bon Iver",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 1,
+      "include_singles": false,
+      "id": "4LEiUm1SRbFMgfqnQTwUbQ"
+    },
+    {
+      "name": "Iron & Wine",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 1,
+      "include_singles": false,
+      "id": "4M5nCE77Qaxayuhp3fVn4V"
+    },
+    {
+      "name": "Spoon",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 1,
+      "include_singles": false,
+      "id": "0K1q0nXQ8is36PzOKAMbNe"
+    },
+    {
+      "name": "TV On The Radio",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3HJIB8sYPyxrFGuwvKXSLR"
+    },
+    {
+      "name": "Mac DeMarco",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3Sz7ZnJQBIHsXLUSo0OQtM"
+    },
+    {
+      "name": "Oasis",
+      "enabled": true,
+      "group": "britpop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "2DaxqgrOhkeH0fpeiQq2f4",
+      "linked": [
+        {
+          "name": "Liam Gallagher",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6sN51vEARnAAdBw1IKZ8Q9"
+        },
+        {
+          "name": "Noel Gallagher's High Flying Birds",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7sjttK1WcZeyLPn3IsQ62L"
+        },
+        {
+          "name": "Beady Eye",
+          "enabled": true,
+          "include_singles": false,
+          "id": "5yBDILLJyNFAjFpECkk7ys"
+        }
+      ]
+    },
+    {
+      "name": "Roxy Music",
+      "enabled": true,
+      "group": "new-wave-70s-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "3fhOTtm0LBJ3Ojn4hIljLo",
+      "linked": [
+        {
+          "name": "Bryan Ferry",
+          "enabled": true,
+          "include_singles": false,
+          "id": "5RNFFojXkPRmlJZIwXeKQC"
+        }
+      ]
+    },
+    {
+      "name": "The Police",
+      "enabled": true,
+      "group": "new-wave-70s-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "5NGO30tJxFlKixkPSgXcFE",
+      "linked": [
+        {
+          "name": "Sting",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0Ty63ceoRnnJKVEYP0VQpk"
+        }
+      ]
+    },
+    {
+      "name": "Depeche Mode",
+      "enabled": true,
+      "group": "new-wave-70s-80s",
+      "priority": 1,
+      "include_singles": false,
+      "id": "762310PdDnwsDxAQxzQkfX",
+      "linked": [
+        {
+          "name": "Dave Gahan",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7hKXTmrq3ZppBx881yBbOr"
+        },
+        {
+          "name": "Martin Gore",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6KQQ6ka4Thwww3kjYqrG0F"
+        }
+      ]
+    },
+    {
+      "name": "George Michael",
+      "enabled": true,
+      "group": "pop",
+      "priority": 1,
+      "include_singles": false,
+      "id": "19ra5tSw0tWufvUp8GotLo",
+      "linked": [
+        {
+          "name": "Wham!",
+          "enabled": true,
+          "include_singles": true,
+          "id": "5lpH0xAS4fVfLkACg9DAuM"
+        }
+      ]
+    },
+    {
+      "name": "City and Colour",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "74gcBzlQza1bSfob90yRhR"
+    },
+    {
+      "name": "Cold War Kids",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 2,
+      "include_singles": false,
+      "id": "6VDdCwrBM4qQaGxoAyxyJC"
+    },
+    {
+      "name": "Drugdealer",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 2,
+      "include_singles": false,
+      "id": "0tMnuEXTeJeHbslcV8OybJ"
+    },
+    {
+      "name": "Blur",
+      "enabled": true,
+      "group": "britpop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "7MhMgCo0Bl0Kukl93PZbYS",
+      "linked": [
+        {
+          "name": "Damon Albarn",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0O98jlCaPzvsoei6U5jfEL"
+        },
+        {
+          "name": "The Good, the Bad & the Queen",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6iy8nrBbtL57i4eUttHTww"
+        },
+        {
+          "name": "Graham Coxon",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7ueZp29tCNwjIj4yAMTEaC"
+        },
+        {
+          "name": "Gorillaz",
+          "enabled": true,
+          "include_singles": true,
+          "id": "3AA28KZvwAUcZuOKwyblJQ"
+        }
+      ]
+    },
+    {
+      "name": "Big Thief",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "5QdyldG4Fl4TPiOIeMNpBZ",
+      "linked": [
+        {
+          "name": "Adrianne Lenker",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4aKWmkWAKviFlyvHYPTNQY"
+        },
+        {
+          "name": "Buck Meek",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4mYY0UqYdvgdz60psupYBR"
+        }
+      ]
+    },
+    {
+      "name": "Everything But The Girl",
+      "enabled": true,
+      "group": "pop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "13ccXrK7AmXb4TddMkE7jy",
+      "linked": [
+        {
+          "name": "Ben Watt",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4RIOH6XCUt1Xr8NLUj2u66"
+        },
+        {
+          "name": "Tracey Thorn",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7xFnmid57ZE6iWEXdEXO3b"
+        }
+      ]
+    },
+    {
+      "name": "The Verve",
+      "enabled": true,
+      "group": "britpop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2cGwlqi3k18jFpUyTrsR84",
+      "linked": [
+        {
+          "name": "Richard Ashcroft",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1HGTHrRQkw0BtevSo1jucU"
+        }
+      ]
+    },
+    {
+      "name": "Father John Misty",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "2kGBy2WHvF0VdZyqiVCkDT"
+    },
+    {
+      "name": "Jens Lekman",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "7tzI4rSFTHafjF18ZrNZWx"
+    },
+    {
+      "name": "The Strokes",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 2,
+      "include_singles": false,
+      "id": "0epOFNiUfyON9EYx7Tpr6V",
+      "linked": [
+        {
+          "name": "Nickel Eye",
+          "enabled": true,
+          "include_singles": false,
+          "id": "5G1qgnKxOcNoFvJtQMvl87"
+        },
+        {
+          "name": "Julian Casablancas",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1rAv1GhTQ2rmG94p9lU3rB"
+        },
+        {
+          "name": "Albert Hammond Jr.",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1Li0eIWeMeWcOOWpImcG9H"
+        },
+        {
+          "name": "The Voidz",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4nUBBtLtzqZGpdiynTJbYJ"
+        }
+      ]
+    },
+    {
+      "name": "The Walkmen",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 2,
+      "include_singles": false,
+      "id": "6kFay2DQ5aZfeu5OsrF3Pw",
+      "linked": [
+        {
+          "name": "Hamilton Leithauser",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3ZXXJ9nO1Dn9B0AJ25eAQY"
+        }
+      ]
+    },
+    {
+      "name": "Kevin Morby",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "6fxk3UXHTFYET8qCT9WlBF"
+    },
+    {
+      "name": "King Krule",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 2,
+      "include_singles": false,
+      "id": "4wyNyxs74Ux8UIDopNjIai",
+      "linked": [
+        {
+          "name": "Archy Marshall",
+          "enabled": true,
+          "include_singles": false,
+          "id": "2pLvihTVAElhBCw7HcrIUC"
+        }
+      ]
+    },
+    {
+      "name": "Kurt Vile",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 2,
+      "include_singles": false,
+      "id": "5gspAQIAH8nJUrMYgXjCJ2"
+    },
+    {
+      "name": "Lana Del Rey",
+      "enabled": true,
+      "group": "pop",
+      "priority": 2,
+      "include_singles": false,
+      "id": "00FQb4jTyendYWaN8pK0wa"
+    },
+    {
+      "name": "Leif Vollebekk",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "3jzXlBF2157k4exx7idecs"
+    },
+    {
+      "name": "Lord Huron",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 2,
+      "include_singles": false,
+      "id": "6ltzsmQQbmdoHHbLZ4ZN25"
+    },
+    {
+      "name": "My Morning Jacket",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 2,
+      "include_singles": false,
+      "id": "43O3c6wewpzPKwVaGEEtBM",
+      "linked": [
+        {
+          "name": "Jim James",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1MhtYlJvUqfd2EgHSQTGK4"
+        }
+      ]
+    },
+    {
+      "name": "Robert Earl Thomas",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 2,
+      "include_singles": false,
+      "id": "3S374ymk0ppI4PGlNV6jMZ"
+    },
+    {
+      "name": "Bloc Party",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 2,
+      "include_singles": false,
+      "id": "3MM8mtgFzaEJsqbjZBSsHJ"
+    },
+    {
+      "name": "Editors",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 2,
+      "include_singles": false,
+      "id": "6e9wIFWhBPHLE9bXK8gtBI"
+    },
+    {
+      "name": "Sade",
+      "enabled": true,
+      "group": "soul",
+      "priority": 3,
+      "include_singles": false,
+      "id": "47zz7sob9NUcODy0BTDvKx"
+    },
+    {
+      "name": "Sea Power",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 3,
+      "include_singles": false,
+      "id": "5zhn89Em2jWUUWdpcLO3YL"
+    },
+    {
+      "name": "The Decemberists",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 3,
+      "include_singles": false,
+      "id": "7ITd48RbLVpUfheE7B86o2"
+    },
+    {
+      "name": "Mazzy Star",
+      "enabled": true,
+      "group": "90s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "37w38cCSGgKLdayTRjna4W"
+    },
+    {
+      "name": "The War On Drugs",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 3,
+      "include_singles": false,
+      "id": "6g0mn3tzAds6aVeUYRsryU"
+    },
+    {
+      "name": "The Beatles",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "3WrFJ7ztbogyGnTHbHJFl2"
+    },
+    {
+      "name": "Beach House",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 3,
+      "include_singles": false,
+      "id": "56ZTgzPBDge0OvCGgMO3OY"
+    },
+    {
+      "name": "Fink",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 5,
+      "include_singles": false,
+      "id": "2t9yJDJIEtvPmr2iRIdqBf"
+    },
+    {
+      "name": "Arcade Fire",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 3,
+      "include_singles": false,
+      "id": "3kjuyTCjPG1WMFCiyc5IuB"
+    },
+    {
+      "name": "Dr. Dog",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 3,
+      "include_singles": false,
+      "id": "4mLJ3XfOM5FPjSAWdQ2Jk7"
+    },
+    {
+      "name": "Lambchop",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 3,
+      "include_singles": false,
+      "id": "2Lhs0asnFQiLuntn3s8p78"
+    },
+    {
+      "name": "Radiohead",
+      "enabled": true,
+      "group": "90s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "4Z8W4fKeB5YxbusRsdQVPb",
+      "linked": [
+        {
+          "name": "Thom Yorke",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4CvTDPKA6W06DRfBnZKrau"
+        },
+        {
+          "name": "The Smile",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6styCzc1Ej4NxISL0LiigM"
+        },
+        {
+          "name": "Ed O'Brien",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3E7aH1Yv84NoaP9JWcrMpE"
+        },
+        {
+          "name": "Atoms for Peace",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7tA9Eeeb68kkiG9Nrvuzmi"
+        }
+      ]
+    },
+    {
+      "name": "Ronald Langestraat",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 4,
+      "include_singles": false,
+      "id": "5QRwZZSW7an5dMJFKQgnge"
+    },
+    {
+      "name": "Cocteau Twins",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "5Wabl1lPdNOeIn0SQ5A1mp"
+    },
+    {
+      "name": "Talking Heads",
+      "enabled": true,
+      "group": "new-wave-70s-80s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "2x9SpqnPi8rlE9pjHBwmSC",
+      "linked": [
+        {
+          "name": "David Byrne",
+          "enabled": true,
+          "include_singles": false,
+          "id": "20vuBdFblWUo2FCOvUzusB"
+        }
+      ]
+    },
+    {
+      "name": "Red Hot Chili Peppers",
+      "enabled": true,
+      "group": "90s",
+      "priority": 3,
+      "include_singles": false,
+      "id": "0L8ExT028jH3ddEcZwqJJ5",
+      "linked": [
+        {
+          "name": "Flea",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0Xl5J6iOgiQHFqgri7TF8j"
+        },
+        {
+          "name": "John Frusciante",
+          "enabled": true,
+          "include_singles": false,
+          "id": "7rN3Agir6FaZNfhf5V7mfN"
+        }
+      ]
+    },
+    {
+      "name": "Durand Jones & The Indications",
+      "enabled": true,
+      "group": "soul",
+      "priority": 3,
+      "include_singles": false,
+      "id": "6TVVIyd0fsRDGg6WzHKyTP",
+      "linked": [
+        {
+          "name": "Durand Jones",
+          "enabled": true,
+          "include_singles": true,
+          "id": "099J9XcZ0A8kXtBANb5WCs"
+        }
+      ]
+    },
+    {
+      "name": "Jungle",
+      "enabled": true,
+      "group": "soul",
+      "priority": 3,
+      "include_singles": false,
+      "id": "59oA5WbbQvomJz2BuRG071",
+      "linked": [
+        {
+          "name": "Loaded Honey",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2vTfPvhJkpW1DTjmMvHjOB"
+        }
+      ]
+    },
+    {
+      "name": "SAULT",
+      "enabled": true,
+      "group": "soul",
+      "priority": 3,
+      "include_singles": false,
+      "id": "1uRxRKC7d9zwYGSRflTKDR"
+    },
+    {
+      "name": "Belle and Sebastian",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 3,
+      "include_singles": false,
+      "id": "4I2BJf80C0skQpp1sQmA0h"
+    },
+    {
+      "name": "Foals",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 3,
+      "include_singles": false,
+      "id": "6FQqZYVfTNQ1pCqfkwVFEa"
+    },
+    {
+      "name": "The xx",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 3,
+      "include_singles": false,
+      "id": "3iOvXCl6edW5Um0fXEBRXy"
+    },
+    {
+      "name": "Franz Ferdinand",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "0XNa1vTidXlvJ2gHSsRi4A"
+    },
+    {
+      "name": "Devendra Banhart",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1YZEoYFXx4AxVv13OiOPvZ"
+    },
+    {
+      "name": "Daniel Knox",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 5,
+      "include_singles": false,
+      "id": "1DqJC9StXQPlxnOZomFvkb"
+    },
+    {
+      "name": "Rage Against The Machine",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "2d0hyoQ5ynDBnkvAbJKORj"
+    },
+    {
+      "name": "Erlend Øye",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 4,
+      "include_singles": false,
+      "id": "12AnGvqOxseM5VJLyO5yBs",
+      "linked": [
+        {
+          "name": "Kings of Convenience",
+          "enabled": true,
+          "include_singles": false,
+          "id": "41AbNVba2ccpmcc9QtOJE7"
+        },
+        {
+          "name": "The Whitest Boy Alive",
+          "enabled": true,
+          "include_singles": false,
+          "id": "1qcU8NabUQ5efQf8UGW6CV"
+        }
+      ]
+    },
+    {
+      "name": "Iceage",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 4,
+      "include_singles": false,
+      "id": "03hlOXqRyyXO3ectp3eEbU"
+    },
+    {
+      "name": "The White Stripes",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "4F84IBURUo98rz4r61KF70",
+      "linked": [
+        {
+          "name": "The Dead Weather",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4AZab8zo2nTYd7ORDmQu0V"
+        },
+        {
+          "name": "The Raconteurs",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4wo1267SJuUfHgasdlfNfc"
+        },
+        {
+          "name": "Jack White",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4FZ3j1oH43e7cukCALsCwf"
+        }
+      ]
+    },
+    {
+      "name": "Portishead",
+      "enabled": true,
+      "group": "90s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "6liAMWkVf5LH7YR9yfFy1Y",
+      "linked": [
+        {
+          "name": "Beth Gibbons",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6Lt6KFXX3P0v6vfrynQAMo"
+        }
+      ]
+    },
+    {
+      "name": "Mumiy Troll",
+      "enabled": true,
+      "group": "russian",
+      "priority": 4,
+      "include_singles": false,
+      "id": "6rY1h3kpqbTquyR3qYWo08"
+    },
+    {
+      "name": "Leonard Cohen",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "5l8VQNuIg0turYE1VtM9zV"
+    },
+    {
+      "name": "The Flaming Lips",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 4,
+      "include_singles": false,
+      "id": "16eRpMNXSQ15wuJoeqguaB"
+    },
+    {
+      "name": "Stereolab",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "3Rj0tDHoX7C5NFq5DKIpHt"
+    },
+    {
+      "name": "Van Morrison",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "44NX2ffIYHr6D4n7RaZF7A"
+    },
+    {
+      "name": "Medium Build",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 5,
+      "include_singles": false,
+      "id": "3C6wmSgnZuqxVQyBWujBsn"
+    },
+    {
+      "name": "Future Islands",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1WvvwcQx0tj6NdDhZZ2zZz"
+    },
+    {
+      "name": "Richard Hawley",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1ZsnHGOLYFg8CAHQQBc1ut"
+    },
+    {
+      "name": "I Am Kloot",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 4,
+      "include_singles": false,
+      "id": "4IDoKaZIEacb3QncU8RQMp",
+      "linked": [
+        {
+          "name": "John Bramwell",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4CGJUyfqB3KtR9SK3FFGv6"
+        }
+      ]
+    },
+    {
+      "name": "Bob Dylan",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "74ASZWbe4lXaubB36ztrGX"
+    },
+    {
+      "name": "The Libertines",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "4fSPtBgFPZzygkY6MehwQ7",
+      "linked": [
+        {
+          "name": "Carl Barât",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4witOSloY5fbZOrzjyhpzk"
+        },
+        {
+          "name": "Dirty Pretty Things",
+          "enabled": true,
+          "include_singles": false,
+          "id": "6fHETUBbKmdmgybtFOFQuc"
+        },
+        {
+          "name": "Peter Doherty",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0ikiOZC4SDG6OrgHLESydg"
+        },
+        {
+          "name": "Babyshambles",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0IBAqjHG8DSaD7PPCGnGiZ"
+        }
+      ]
+    },
+    {
+      "name": "She Wants Revenge",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "2zRt0sfxNnqI8gLR7d8gWt",
+      "linked": [
+        {
+          "name": "Warfield",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3Jb5mSCM0lBdaACWt4XM3y"
+        }
+      ]
+    },
+    {
+      "name": "The Stone Roses",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1lYT0A0LV5DUfxr6doRP3d",
+      "linked": [
+        {
+          "name": "Ian Brown",
+          "enabled": true,
+          "include_singles": false,
+          "id": "3s398TKZNahAURRacx7oIT"
+        }
+      ]
+    },
+    {
+      "name": "Massive Attack",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "6FXMGgJwohJLUSr5nVlf9X",
+      "linked": [
+        {
+          "name": "UNKLE",
+          "enabled": true,
+          "include_singles": false,
+          "id": "2nszamLjZFgu3Yx77mKxuC"
+        }
+      ]
+    },
+    {
+      "name": "Wild Beasts",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "4zrFO6P7G6EZry0pfxMfKT",
+      "linked": [
+        {
+          "name": "Hayden Thorpe",
+          "enabled": true,
+          "include_singles": false,
+          "id": "2oTq85rZFxkflPCbDUGs6d"
+        }
+      ]
+    },
+    {
+      "name": "The Horrors",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 3,
+      "include_singles": false,
+      "id": "7EFB09NxZrMi9pGlOnuBpd",
+      "linked": [
+        {
+          "name": "",
+          "enabled": true,
+          "include_singles": true,
+          "id": "6DdzNsmghFtH7toJKhQfF6"
+        }
+      ]
+    },
+    {
+      "name": "Primal Scream",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "3wury2nd8idV4GecUg5xze",
+      "linked": [
+        {
+          "name": "Bobby Gillespie",
+          "enabled": true,
+          "include_singles": false,
+          "id": "77aJXR27gzqvC7CEko5h3o"
+        }
+      ]
+    },
+    {
+      "name": "The Killers",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "0C0XlULifJtAgn6ZNCW2eu",
+      "linked": [
+        {
+          "name": "Brandon Flowers",
+          "enabled": true,
+          "include_singles": false,
+          "id": "18Zv2g2vUcEGqJf6WnjfXN"
+        }
+      ]
+    },
+    {
+      "name": "Joy Division",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "432R46LaYsJZV2Gmc4jUV5",
+      "linked": [
+        {
+          "name": "New Order",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0yNLKJebCb8Aueb54LYya3"
+        },
+        {
+          "name": "",
+          "enabled": true,
+          "include_singles": true,
+          "id": "3xYNGCooNIzKMAtJYKSOyq"
+        }
+      ]
+    },
+    {
+      "name": "Spencer Krug",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 4,
+      "include_singles": false,
+      "id": "57ebZKL4lpVlngdaBDuQYG",
+      "linked": [
+        {
+          "name": "Wolf Parade",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0XSqX2PB3C5dTMv7SZaxSm"
+        },
+        {
+          "name": "Moonface",
+          "enabled": true,
+          "include_singles": false,
+          "id": "0h1JqR0KD88ru6f5yUd7Lh"
+        },
+        {
+          "name": "Sunset Rubdown",
+          "enabled": true,
+          "include_singles": false,
+          "id": "4kmq4NmMAD2EB24v6Il3qr"
+        }
+      ]
+    },
+    {
+      "name": "Jay-Jay Johanson",
+      "enabled": true,
+      "group": "90s",
+      "priority": 4,
+      "include_singles": false,
+      "id": "4hzC9WUUy3cFituT71tzB4"
+    },
+    {
+      "name": "Kasabian",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "11wRdbnoYqRddKBrpHt4Ue"
+    },
+    {
+      "name": "Maximo Park",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "048FBwXjFYBWxSggPDipic"
+    },
+    {
+      "name": "The Rakes",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "7mDQwcnDUGuSoggxbUtVc1"
+    },
+    {
+      "name": "Cold Cave",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1ssulsHf3JrWakLxa8yFad"
+    },
+    {
+      "name": "Destroyer",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 4,
+      "include_singles": false,
+      "id": "3QYmsBKi26wdUnK1P1xbQq"
+    },
+    {
+      "name": "Grizzly Bear",
+      "enabled": true,
+      "group": "00s-10s-us-canada-indie",
+      "priority": 4,
+      "include_singles": false,
+      "id": "2Jv5eshHtLycR6R8KQCdc4",
+      "linked": [
+        {
+          "name": "Department of Eagles",
+          "enabled": true,
+          "include_singles": true,
+          "id": "0d2BmAcZ7p8vrtBPY48WMW"
+        },
+        {
+          "name": "Daniel Rossen",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2N7DBqf05DIw5tqKLRAUq4"
+        }
+      ]
+    },
+    {
+      "name": "Colder",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 4,
+      "include_singles": false,
+      "id": "1z7SXnaVwt0Fnncfrz94SG"
+    },
+    {
+      "name": "Glass Candy",
+      "enabled": true,
+      "group": "pop",
+      "priority": 4,
+      "include_singles": false,
+      "id": "7atGlyFY5574ph1tGMs6gD",
+      "linked": [
+        {
+          "name": "Chromatics",
+          "enabled": true,
+          "include_singles": true,
+          "id": "4tOVIRjlWWfR1RrAxyRqTE"
+        },
+        {
+          "name": "Desire",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2OuSnRT9BKAvFuw0yoTim0"
+        },
+        {
+          "name": "Johnny Jewel",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2KofAEA8S0jDDXjSg6a3HR"
+        }
+      ]
+    },
+    {
+      "name": "Cut City",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "1eQ1qcqWuh4IhvdmhB1vY0"
+    },
+    {
+      "name": "Lou Reed",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "42TFhl7WlMRXiNqzSrnzPL"
+    },
+    {
+      "name": "Cat Party",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "5ZFXmlzznDqUXykh8Lz0mX"
+    },
+    {
+      "name": "Iggy Pop",
+      "enabled": true,
+      "group": "classic-60s-70s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "33EUXrFKGjpUSGacqEHhU4"
+    },
+    {
+      "name": "Edwyn Collins",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "5Qlt3zQ63Z99mNhuun0JAT",
+      "linked": [
+        {
+          "name": "Orange Juice",
+          "enabled": true,
+          "include_singles": true,
+          "id": "2u7xZP39dtED9EuRX9MUwu"
+        }
+      ]
+    },
+    {
+      "name": "S.C.U.M",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "4LcsPi8JoOEwJ4pMEPQgdt"
+    },
+    {
+      "name": "Róisín Murphy",
+      "enabled": true,
+      "group": "pop",
+      "priority": 5,
+      "include_singles": false,
+      "id": "3qwabfaWewpfli7hMNM3O8",
+      "linked": [
+        {
+          "name": "Moloko",
+          "enabled": true,
+          "include_singles": true,
+          "id": "4aaBjq7VqqQvpSF69GglvO"
+        }
+      ]
+    },
+    {
+      "name": "The Organ",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "7aFKbKHCNNDNAG0jSmr9go"
+    },
+    {
+      "name": "Warpaint",
+      "enabled": true,
+      "group": "10s-20s-new",
+      "priority": 5,
+      "include_singles": false,
+      "id": "3AmgGrYHXqgbmZ2yKoIVzO"
+    },
+    {
+      "name": "Crystal Stilts",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "5A4VWEnsa8KsbWfOUDCp6L"
+    },
+    {
+      "name": "Soviet Soviet",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "5BC3lvcEEOqVrqMaPjYrgu"
+    },
+    {
+      "name": "Cold Showers",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "101BwjqEzjeBNjiYDnLZwC"
+    },
+    {
+      "name": "Manicure",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "67w5MH6rlA7eZ01ij5PKO8"
+    },
+    {
+      "name": "Human Tetris",
+      "enabled": true,
+      "group": "post-punk-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "3wIDY01itbfdsQpMsyRZVG"
+    },
+    {
+      "name": "Sam Burton",
+      "enabled": true,
+      "group": "folk-intimate",
+      "priority": 6,
+      "include_singles": false,
+      "id": "38uF92nRI3YmOAeocf4D6J"
+    },
+    {
+      "name": "Mando Diao",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 6,
+      "include_singles": false,
+      "id": "5I4eibDkC7gg0hmczTZuND"
+    },
+    {
+      "name": "Arab Strap",
+      "enabled": true,
+      "group": "90s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "6g8Jqb5JMfv92eB2r0awTN"
+    },
+    {
+      "name": "XTC",
+      "enabled": true,
+      "group": "postpunk-80s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "2qT62DYO8Ajb276vUJmvhz"
+    },
+    {
+      "name": "Hot Chip",
+      "enabled": true,
+      "group": "pop",
+      "priority": 5,
+      "include_singles": false,
+      "id": "37uLId6Z5ZXCx19vuruvv5",
+      "linked": [
+        {
+          "name": "Joe Goddard",
+          "enabled": true,
+          "include_singles": true,
+          "id": "380fnmlGnkyueBMqGWx2k5"
+        },
+        {
+          "name": "Alexis Taylor",
+          "enabled": true,
+          "include_singles": true,
+          "id": "6zclVXoEfp3nFq4dOgqgOX"
+        }
+      ]
+    },
+    {
+      "name": "LCD Soundsystem",
+      "enabled": true,
+      "group": "00s-indie-revival",
+      "priority": 5,
+      "include_singles": false,
+      "id": "066X20Nz7iquqkkCW6Jxy6"
+    },
+    {
+      "name": "Beck",
+      "enabled": true,
+      "group": "90s",
+      "priority": 5,
+      "include_singles": false,
+      "id": "3vbKDsSS70ZX9D2OcvbZmS"
+    },
+    {
+      "name": "",
+      "enabled": true,
+      "group": "pop",
+      "priority": 5,
+      "include_singles": false,
+      "id": "6J7biCazzYhU3gM9j1wfid"
+    },
+    {
+      "name": "Сплин",
+      "enabled": true,
+      "group": "russian",
+      "priority": 5,
+      "include_singles": false,
+      "id": "6rdFMVoMSEN4GGX98u6QTj"
+    },
+    {
+      "name": "",
+      "enabled": true,
+      "group": "russian",
+      "priority": 5,
+      "include_singles": false,
+      "id": "7pUNFHEe0MlfvvDG1dXH3m"
+    },
+    {
+      "name": "",
+      "enabled": false,
+      "group": "",
+      "priority": 5,
+      "include_singles": false,
+      "id": ""
+    },
+    {
+      "name": "",
+      "enabled": false,
+      "group": "",
+      "priority": 5,
+      "include_singles": false,
+      "id": ""
+    },
+    {
+      "name": "",
+      "enabled": false,
+      "group": "",
+      "priority": 5,
+      "include_singles": false,
+      "id": ""
+    }
   ]
 }
