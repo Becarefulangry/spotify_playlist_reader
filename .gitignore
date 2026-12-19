@@ -61,4 +61,7 @@ Thumbs.db
 #fill_ID_artist.py  # One-off script to backfill empty Spotify artist IDs in data/bands_to_listen.json
 .ipynb_checkpoints
 fill_ID_artist.py
+check_unused_imports.py
 .cache
+check_unused_imports.py
+check_unused_imports.py
