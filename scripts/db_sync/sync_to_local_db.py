@@ -257,8 +257,10 @@ def run_sync(
 
 def main() -> int:
     def _ask_confirm(supa_total: int, local_before: int) -> bool:
+        delta = supa_total - local_before
+        delta_str = f" ({delta:+d})" if delta != 0 else ""
         print(f"\n⚠️  ВНИМАНИЕ: будет выполнен TRUNCATE локальной public.scrobbles ({local_before} строк)")
-        print(f"   и загрузка {supa_total} строк из Supabase (batch={BATCH_SIZE}).")
+        print(f"   и загрузка {supa_total}{delta_str} строк из Supabase (batch={BATCH_SIZE}).")
         ans = input("Продолжить? (y/n): ").strip().lower()
         return ans in ("y", "yes")
 
