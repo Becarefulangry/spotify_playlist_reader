@@ -83,20 +83,29 @@ def print_header():
 def print_menu():
     print("\n📋 ДОСТУПНЫЕ ФУНКЦИИ:")
     print("-" * 70)
-    print("  1. 🧹 Очистка плейлиста от прослушанных треков")
-    print("  2. 🔄 Поиск и удаление дубликатов в плейлисте")
-    print("  3. 🎵 Жанровый анализ плейлиста (Last.fm)")
-    print("  4. 📊 Показать статистику кэша")
-    print("  5. 🗑️  Очистить кэш плейлистов")
-    print("  6. 💾 Восстановить плейлист из бэкапа")
-    print("  7. 🎨 Собрать плейлист непрослушанных треков артиста (Discover)")
-    print("  8. 🎻 Classical Discover — постепенное проникновение в классику")
-    print("  9. 🎵 Bands you should listen to — напоминание о забытых альбомах")
-    print("  10. 📋 Album list — добавить конкретные альбомы в плейлист")
-    print("  11. 🤖 Discover Agent — пакетный сбор и выгрузка плейлистов")
-    print("  12. 🔄 Синхронизировать БД (Supabase → локальный PostgreSQL)")
+    print("  1. 🧹 Cleaning playlist")
+    print("  2. 🔄 Supabase → local PostgreSQL")
+    print("  3. 🎨 Discover Artist")
+    print("  4. 🎵 Bands you should listen to")
+    print("  5. 📋 Album from list")
+    print("  6. 🤖 Discover Agent")
+    print("  7. 🔄 Поиск и удаление дубликатов")
+    print("  8. 🎵 Жанровый анализ плейлиста")
+    print("  9. 🎻 Classical Discover")
+    print("  0. 🛠️  Служебные")
     print("-" * 70)
     print("  e. Выход")
+    print("-" * 70)
+
+
+def print_service_menu():
+    print("\n🛠️  СЛУЖЕБНЫЕ ФУНКЦИИ:")
+    print("-" * 70)
+    print("  1. 📊 Показать статистику кэша")
+    print("  2. 🗑️  Очистить кэш плейлистов")
+    print("  3. 💾 Восстановить плейлист из бэкапа")
+    print("-" * 70)
+    print("  b. Назад в главное меню")
     print("-" * 70)
 
 
@@ -171,7 +180,7 @@ def handle_exit():
         if pending:
             print(f"\n⚠️  Осталось {len(pending)} бэкапов со статусом 'pending'.")
             print("   Они НЕ удалены. Проверьте эти плейлисты и при необходимости")
-            print("   восстановьте их через меню (пункт 6).")
+            print("   восстановьте их через Служебные → пункт 3.")
 
         print("\n👋 До свидания!")
 
@@ -213,40 +222,18 @@ def show_cache_stats():
         print(f"\n  🎼 ЖАНРЫ: ошибка — {e}")
 
 
-def main():
+def run_service_menu():
     while True:
         clear_screen()
         print_header()
-        print_menu()
+        print_service_menu()
 
         choice = input("\n👉 Выберите действие: ").strip().lower()
 
-        if choice == 'e':
-            handle_exit()
+        if choice == 'b':
             break
 
         elif choice == '1':
-            print("\n" + "=" * 70)
-            print("🧹 ЗАПУСК: Очистка плейлиста от прослушанных треков")
-            print("=" * 70)
-            run_script('clean_playlist')
-            input("\nНажмите Enter для продолжения...")
-
-        elif choice == '2':
-            print("\n" + "=" * 70)
-            print("🔄 ЗАПУСК: Поиск и удаление дубликатов")
-            print("=" * 70)
-            run_script('dedup_playlist')
-            input("\nНажмите Enter для продолжения...")
-
-        elif choice == '3':
-            print("\n" + "=" * 70)
-            print("🎵 ЗАПУСК: Жанровый анализ плейлиста")
-            print("=" * 70)
-            run_script('genre_analysis')
-            input("\nНажмите Enter для продолжения...")
-
-        elif choice == '4':
             print("\n" + "=" * 70)
             print("📊 СТАТИСТИКА КЭША")
             print("=" * 70)
@@ -256,7 +243,7 @@ def main():
                 print(f"❌ Ошибка: {e}")
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '5':
+        elif choice == '2':
             print("\n" + "=" * 70)
             print("🗑️  ОЧИСТКА КЭША ПЛЕЙЛИСТОВ")
             print("=" * 70)
@@ -282,57 +269,98 @@ def main():
                 print("❌ Отменено")
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '6':
+        elif choice == '3':
             print("\n" + "=" * 70)
             print("💾 ВОССТАНОВЛЕНИЕ ИЗ БЭКАПА")
             print("=" * 70)
             run_script('restore_backup')
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '7':
+        else:
+            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-3 или 'b' для возврата.")
+            input("Нажмите Enter для продолжения...")
+
+
+def main():
+    while True:
+        clear_screen()
+        print_header()
+        print_menu()
+
+        choice = input("\n👉 Выберите действие: ").strip().lower()
+
+        if choice == 'e':
+            handle_exit()
+            break
+
+        elif choice == '1':
+            print("\n" + "=" * 70)
+            print("🧹 ЗАПУСК: Cleaning playlist")
+            print("=" * 70)
+            run_script('clean_playlist')
+            input("\nНажмите Enter для продолжения...")
+
+        elif choice == '2':
+            print("\n" + "=" * 70)
+            print("🔄 ЗАПУСК: Supabase → local PostgreSQL")
+            print("=" * 70)
+            run_db_sync()
+            input("\nНажмите Enter для продолжения...")
+
+        elif choice == '3':
             print("\n" + "=" * 70)
             print("🎨 ЗАПУСК: Discover Artist")
             print("=" * 70)
             run_script('discover_artist')
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '8':
-            print("\n" + "=" * 70)
-            print("🎻 ЗАПУСК: Classical Discover")
-            print("=" * 70)
-            run_script('classical_discover')
-            input("\nНажмите Enter для продолжения...")
-
-        elif choice == '9':
+        elif choice == '4':
             print("\n" + "=" * 70)
             print("🎵 ЗАПУСК: Bands you should listen to")
             print("=" * 70)
             run_script('bands_reminder')
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '10':
+        elif choice == '5':
             print("\n" + "=" * 70)
-            print("📋 ЗАПУСК: Album list — альбомы в плейлист")
+            print("📋 ЗАПУСК: Album from list")
             print("=" * 70)
             run_script('artist_album_list')
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '11':
+        elif choice == '6':
             print("\n" + "=" * 70)
             print("🤖 ЗАПУСК: Discover Agent")
             print("=" * 70)
             run_script('discover_agent')
             input("\nНажмите Enter для продолжения...")
 
-        elif choice == '12':
+        elif choice == '7':
             print("\n" + "=" * 70)
-            print("🔄 ЗАПУСК: Синхронизация БД (Supabase → локальный PostgreSQL)")
+            print("🔄 ЗАПУСК: Поиск и удаление дубликатов")
             print("=" * 70)
-            run_db_sync()
+            run_script('dedup_playlist')
             input("\nНажмите Enter для продолжения...")
 
+        elif choice == '8':
+            print("\n" + "=" * 70)
+            print("🎵 ЗАПУСК: Жанровый анализ плейлиста")
+            print("=" * 70)
+            run_script('genre_analysis')
+            input("\nНажмите Enter для продолжения...")
+
+        elif choice == '9':
+            print("\n" + "=" * 70)
+            print("🎻 ЗАПУСК: Classical Discover")
+            print("=" * 70)
+            run_script('classical_discover')
+            input("\nНажмите Enter для продолжения...")
+
+        elif choice == '0':
+            run_service_menu()
+
         else:
-            print("\n❌ Неверный выбор. Пожалуйста, выберите 1-12 или 'e' для выхода.")
+            print("\n❌ Неверный выбор. Пожалуйста, выберите 0-9 или 'e' для выхода.")
             input("Нажмите Enter для продолжения...")
 
 
