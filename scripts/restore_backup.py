@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Восстановление плейлиста из бэкапа
+Восстановление плейлиста из бэкапа с синхронизацией единого кэша.
 """
 import sys
 import os
+import json
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -25,7 +26,6 @@ def main():
         print("\n📭 Бэкапов нет.")
         return
 
-    # Сортируем: pending наверху, потом success
     pending = [b for b in backups if b['status'] == 'pending']
     success = [b for b in backups if b['status'] == 'success']
 
@@ -67,51 +67,64 @@ def main():
         print("❌ Отменено")
         return
 
-    # Загружаем треки из бэкапа
-    backup_tracks = cache.get_backup_tracks(playlist_id)
+    try:
+        with open(backup['file_path'], 'r', encoding='utf-8') as f:
+            backup_tracks = json.load(f).get('tracks', [])
+    except Exception as e:
+        print(f"❌ Не удалось загрузить бэкап: {e}")
+        return
+
     if not backup_tracks:
-        print("❌ Не удалось загрузить бэкап")
+        print("❌ Бэкап пуст или повреждён")
         return
 
     print(f"\n📥 Загрузка треков из бэкапа ({len(backup_tracks)} шт.)...")
 
     try:
-        # 1. Удаляем все текущие треки из плейлиста
         print("   Удаление текущих треков...")
         spinner = Spinner("Получение текущего состояния...")
         spinner.start()
-        current_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=True)
+        current_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False)
         spinner.stop()
 
+        new_snapshot_id = ''
         if current_tracks:
             all_uris = [f"spotify:track:{t['track_id']}" for t in current_tracks if t.get('track_id')]
             for i in range(0, len(all_uris), 100):
-                chunk = all_uris[i:i+100]
-                reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
+                chunk = all_uris[i:i + 100]
+                resp = reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
+                if isinstance(resp, dict) and resp.get('snapshot_id'):
+                    new_snapshot_id = resp['snapshot_id']
                 print(f"     Удалено {len(chunk)} треков")
         else:
             print("   Плейлист пуст")
 
-        # 2. Добавляем треки из бэкапа
         print("   Добавление треков из бэкапа...")
         backup_uris = [f"spotify:track:{t['track_id']}" for t in backup_tracks if t.get('track_id')]
         for i in range(0, len(backup_uris), 100):
-            chunk = backup_uris[i:i+100]
-            reader.sp.playlist_add_items(playlist_id, chunk)
+            chunk = backup_uris[i:i + 100]
+            resp = reader.sp.playlist_add_items(playlist_id, chunk)
+            if isinstance(resp, dict) and resp.get('snapshot_id'):
+                new_snapshot_id = resp['snapshot_id']
             print(f"     Добавлено {len(chunk)} треков")
 
-        # 3. Обновляем кэш
-        cache.save_playlist_tracks(playlist_id, playlist_name, backup_tracks)
+        cache.save_playlist_tracks(
+            playlist_id=playlist_id,
+            playlist_name=playlist_name,
+            tracks=backup_tracks,
+            snapshot_id=new_snapshot_id,
+            updated_after_removal=False,
+        )
         cache.confirm_backup(playlist_id)
 
         print(f"\n✅ Плейлист '{playlist_name}' восстановлен из бэкапа!")
         print(f"   Треков восстановлено: {len(backup_tracks)}")
-        print(f"   Бэкап помечен как 'success' (удалится при выходе).")
+        print("   Бэкап помечен как 'success' (удалится при выходе).")
         return True
 
     except Exception as e:
         print(f"\n❌ ОШИБКА при восстановлении: {e}")
-        print(f"   Бэкап сохранён, попробуйте ещё раз.")
+        print("   Бэкап сохранён, попробуйте ещё раз.")
         return False
 
 
