@@ -3,6 +3,11 @@
 """
 bands_dialogs.py — меню и печать для bands_reminder.
 
+v2.5.0:
+  - _ask_playlist_action(): единый выбор Дополнить / Заменить / Отменить
+    (как в discover_playlist.py).
+  - ask_remove_duplicates(): предпросмотр и подтверждение удаления дублей ID.
+
 v2.4.0 (сессия 23): bundle group + solo.
   - print_groups/print_priorities показывают '+N: имя, имя' в превью
     (get_linked_summary из bands_config).
@@ -55,6 +60,55 @@ def ask_single_decision(single_name, track_names):
         raw = input("Выбор (y/n/a/s): ").strip().lower()
         if raw in ('y', 'n', 'a', 's'):
             return raw
+
+
+def _ask_playlist_action() -> str:
+    """
+    v2.5.0: выбор действия с плейлистом (как в discover_playlist.py).
+    Возвращает: '1' | '2' | '3'.
+    """
+    print("   [1] Дополнить (добавить только новые, старое сохранить)")
+    print("   [2] Заменить содержимое")
+    print("   [3] Отменить")
+    while True:
+        action = input("\n👉 Выбор (Enter = 1): ").strip()
+        if not action:
+            action = '1'
+        if action in ('1', '2', '3'):
+            return action
+        print(cc.c_error("❌ Введите 1, 2 или 3"))
+
+
+def ask_remove_duplicates(duplicates) -> bool:
+    """
+    v2.5.0: показать найденные дубли artist_id и спросить, удалять ли их.
+    Без TTY — ничего не удаляем, возвращаем False.
+    """
+    if not duplicates:
+        return False
+
+    print()
+    print(cc.c_warn(f"⚠️  Найдено дублей artist_id в bands_to_listen.json: {len(duplicates)}"))
+    for d in duplicates:
+        if d['scope'] == 'root':
+            print(
+                f"   [root] id={d['id']}: "
+                f"оставить «{d['keep_name']}» (idx {d['keep_idx']}), "
+                f"удалить «{d['dup_name']}» (idx {d['dup_idx']})"
+            )
+        else:
+            print(
+                f"   [linked у {d['parent_name']}] id={d['id']}: "
+                f"оставить «{d['keep_name']}» (idx {d['keep_idx']}), "
+                f"удалить «{d['dup_name']}» (idx {d['dup_idx']})"
+            )
+
+    if not sys.stdin.isatty():
+        print(cc.c_warn("   ⚠️  No TTY: дубли НЕ удалены автоматически."))
+        return False
+
+    confirm = input("\nУдалить указанные дубли и сохранить JSON? (y/n): ").strip().lower()
+    return confirm in ('y', 'yes')
 
 
 def _ask_int(prompt, min_val, max_val, default=None):

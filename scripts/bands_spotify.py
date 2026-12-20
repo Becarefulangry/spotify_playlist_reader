@@ -3,6 +3,12 @@
 """
 bands_spotify.py — Spotify-обёртки и счётчик API для bands_reminder.
 
+v2.4.0:
+  - get_playlist_track_uris: получение всех URI плейлиста с пагинацией
+    (для режима «Дополнить» с дедупликацией).
+  - update_playlist_description: компактное описание одной строкой
+    через " · " (≤ 300 символов) с условиями отбора и режимом заливки.
+
 v2.3.0 (сессия 19): поддержка include_singles в find_album_on_spotify.
   Preference при include_singles=True:
     1) обычный album без deluxe
@@ -22,6 +28,7 @@ from utils import console_colors as cc
 
 from bands_config import (
     RETRY_MAX_ATTEMPTS, RETRY_MAX_WAIT, RETRY_FALLBACK,
+    DESCRIPTION_MAX_LEN,
     album_matches, _DELUXE_HINT,
 )
 
@@ -171,15 +178,122 @@ def get_track_info(reader, album_id):
     return uris, names
 
 
-def update_playlist_description(sp, playlist_id, track_count):
-    desc = (f"🔄 Обновлено: {datetime.now().strftime('%Y-%m-%d %H:%M')} "
-            f"({track_count} треков)")
+def get_playlist_track_uris(sp, playlist_id, reader=None):
+    """
+    Получить все URI треков из плейлиста с полной пагинацией.
+    Без жёсткого fields/additional_types, чтобы не ловить пустые ответы.
+    Возвращает set[str] вида {'spotify:track:...', ...}.
+    """
+    uris = set()
+    try:
+        page = _call_with_429_retry(
+            sp.playlist_items,
+            playlist_id,
+            limit=100,
+            context='playlist_items',
+        )
+        while page:
+            for item in (page.get('items') or []):
+                if not isinstance(item, dict):
+                    continue
+                track = item.get('track')
+                if not isinstance(track, dict):
+                    track = item.get('item')
+                if not isinstance(track, dict):
+                    continue
+                uri = track.get('uri')
+                if not uri and track.get('id'):
+                    uri = f"spotify:track:{track['id']}"
+                if uri:
+                    uris.add(uri)
+            if page.get('next'):
+                page = _call_with_429_retry(
+                    sp.next, page,
+                    context='playlist_items_next',
+                )
+            else:
+                break
+    except Exception as e:
+        print(cc.c_warn(f"   ⚠️  playlist_items fail: {e}"))
+
+    if not uris and reader is not None and hasattr(reader, 'get_playlist_tracks'):
+        try:
+            existing = reader.get_playlist_tracks(playlist_id, force_refresh=True) or []
+            for t in existing:
+                if isinstance(t, dict):
+                    uri = t.get('uri')
+                    if not uri and t.get('track_id'):
+                        uri = f"spotify:track:{t['track_id']}"
+                    if uri:
+                        uris.add(uri)
+        except Exception as e:
+            print(cc.c_warn(f"   ⚠️  get_playlist_tracks fallback fail: {e}"))
+
+    return uris
+
+
+def _build_playlist_description(track_count, filters_meta=None, action=None,
+                                append_stats=None):
+    """
+    v2.4.0: компактное описание одной строкой через " · " (≤ 300 символов).
+    Spotify не принимает переносы строк (\n) — 400 Bad Request.
+    """
+    updated_at = datetime.now().strftime('%Y-%m-%d %H:%M')
+    parts = []
+
+    if filters_meta:
+        groups = filters_meta.get('group')
+        priorities = filters_meta.get('priority')
+        max_artists = filters_meta.get('max_artists')
+        processed = filters_meta.get('processed')
+        total_enabled = filters_meta.get('total_enabled_in_json')
+
+        if groups:
+            parts.append(f"Группы: {','.join(groups)}")
+        elif priorities:
+            p_str = ','.join(f"P{p}" for p in priorities)
+            parts.append(f"Приоритет: {p_str}")
+        else:
+            parts.append("Отбор: все enabled")
+
+        if processed is not None and total_enabled is not None:
+            parts.append(f"Слоты: {processed}/{total_enabled}")
+        elif max_artists is not None and max_artists > 0:
+            parts.append(f"Лимит: {max_artists}")
+
+    if action == 'append' and append_stats is not None:
+        added, skipped = append_stats
+        if skipped:
+            parts.append(f"Заливка: +{added} (проп. {skipped})")
+        else:
+            parts.append(f"Заливка: +{added}")
+    elif action == 'replace':
+        parts.append("Заливка: замена")
+
+    parts.append(f"Треков: {track_count}")
+    parts.append(f"🔄 {updated_at}")
+
+    desc = " · ".join(parts)
+    if len(desc) > DESCRIPTION_MAX_LEN:
+        desc = desc[:DESCRIPTION_MAX_LEN - 3] + "..."
+    return desc
+
+
+def update_playlist_description(sp, playlist_id, track_count,
+                                filters_meta=None, action=None,
+                                append_stats=None):
+    desc = _build_playlist_description(
+        track_count,
+        filters_meta=filters_meta,
+        action=action,
+        append_stats=append_stats,
+    )
     try:
         _call_with_429_retry(
             sp.playlist_change_details, playlist_id, description=desc,
             context='playlist_details',
         )
-        print(f"📝 Описание плейлиста обновлено: «{desc}»")
+        print(f"📝 Описание плейлиста обновлено ({len(desc)}/{DESCRIPTION_MAX_LEN}): «{desc}»")
         return True, desc
     except Exception as e:
         s = str(e)

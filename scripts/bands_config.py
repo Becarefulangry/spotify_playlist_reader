@@ -3,6 +3,9 @@
 """
 bands_config.py — конфиг и чистые утилиты для bands_reminder.
 
+v2.5.0: проверка и удаление дублей artist_id (root-root и внутри одного linked),
+  DESCRIPTION_MAX_LEN = 300 для описания плейлиста.
+
 v2.4.2 (сессия 26): SQL_ALBUMS_FOR_ARTIST — добавлен MAX(release_year)
   AS release_year. Нужно для отображения в matched (db_release_year) и
   как данные для будущих фич. _collapse_album_versions пока НЕ использует
@@ -56,6 +59,7 @@ CACHE_TTL_DAYS = 30
 PLAYLIST_ID_DEFAULT = '5WjOr9a8xcZ5EbNirlxtVs'
 ALBUM_MATCH_THRESHOLD = 0.85
 CHUNK_SIZE = 100
+DESCRIPTION_MAX_LEN = 300  # лимит Spotify на описание плейлиста
 
 DEFAULT_MAX_ARTISTS = 50
 DEFAULT_GROUP = 'other'
@@ -186,6 +190,127 @@ def migrate_urls_to_ids(cfg):
             _migrate_one(solo, f'{label}.linked[{j}]')
 
     return migrated, errors
+
+
+def find_duplicate_artist_ids(cfg):
+    """
+    v2.5.0: поиск дублей Spotify artist_id в bands_to_listen.json.
+    Считает дублем ТОЛЬКО:
+      1) одинаковые ID среди корневых записей cfg['artists'];
+      2) одинаковые ID внутри одного массива artist['linked'].
+    Пересечения root <-> linked дублями НЕ считаются.
+    Пустые id/url (заглушки) игнорируются.
+
+    Возвращает список dict'ов:
+      {
+        'scope': 'root' | 'linked',
+        'id': str,
+        'parent_idx': int | None,     # для scope='linked'
+        'parent_name': str | None,    # для scope='linked'
+        'keep_idx': int,              # первое вхождение (сохраняем)
+        'keep_name': str,
+        'dup_idx': int,               # повторное вхождение (кандидат на удаление)
+        'dup_name': str,
+      }
+    """
+    duplicates = []
+    artists = cfg.get('artists', [])
+
+    # 1) Дубли среди корневых записей
+    seen_root = {}
+    for i, entry in enumerate(artists):
+        if not isinstance(entry, dict):
+            continue
+        aid = get_artist_id(entry)
+        if not aid:
+            continue
+        name = entry.get('name') or f'artist[{i}]'
+        if aid in seen_root:
+            keep_idx, keep_name = seen_root[aid]
+            duplicates.append({
+                'scope': 'root',
+                'id': aid,
+                'parent_idx': None,
+                'parent_name': None,
+                'keep_idx': keep_idx,
+                'keep_name': keep_name,
+                'dup_idx': i,
+                'dup_name': name,
+            })
+        else:
+            seen_root[aid] = (i, name)
+
+    # 2) Дубли внутри каждого linked[]
+    for i, entry in enumerate(artists):
+        if not isinstance(entry, dict):
+            continue
+        linked = entry.get('linked')
+        if not isinstance(linked, list) or not linked:
+            continue
+        parent_name = entry.get('name') or f'artist[{i}]'
+        seen_linked = {}
+        for j, solo in enumerate(linked):
+            if not isinstance(solo, dict):
+                continue
+            sid = get_artist_id(solo)
+            if not sid:
+                continue
+            sname = solo.get('name') or f'linked[{j}]'
+            if sid in seen_linked:
+                keep_idx, keep_name = seen_linked[sid]
+                duplicates.append({
+                    'scope': 'linked',
+                    'id': sid,
+                    'parent_idx': i,
+                    'parent_name': parent_name,
+                    'keep_idx': keep_idx,
+                    'keep_name': keep_name,
+                    'dup_idx': j,
+                    'dup_name': sname,
+                })
+            else:
+                seen_linked[sid] = (j, sname)
+
+    return duplicates
+
+
+def remove_duplicate_artist_ids(cfg, duplicates):
+    """
+    v2.5.0: удаляет повторные записи из cfg по списку, возвращённому
+    find_duplicate_artist_ids(cfg). Первое вхождение сохраняется.
+    Возвращает количество удалённых записей.
+    """
+    if not duplicates:
+        return 0
+
+    artists = cfg.get('artists', [])
+    removed = 0
+
+    # Сначала удаляем дубли внутри linked[] (индексы root ещё не сдвинуты)
+    linked_to_del = {}
+    root_to_del = set()
+    for d in duplicates:
+        if d['scope'] == 'linked':
+            p_idx = d['parent_idx']
+            linked_to_del.setdefault(p_idx, set()).add(d['dup_idx'])
+        elif d['scope'] == 'root':
+            root_to_del.add(d['dup_idx'])
+
+    for p_idx, idxs in linked_to_del.items():
+        if 0 <= p_idx < len(artists):
+            linked = artists[p_idx].get('linked')
+            if isinstance(linked, list):
+                for j in sorted(idxs, reverse=True):
+                    if 0 <= j < len(linked):
+                        del linked[j]
+                        removed += 1
+
+    for i in sorted(root_to_del, reverse=True):
+        if 0 <= i < len(artists):
+            del artists[i]
+            removed += 1
+
+    return removed
 
 
 def normalize(s):

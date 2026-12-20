@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Bands you should listen to — v2.6.0 (2026-11-30)
+Bands you should listen to — v2.7.0 (2026-12-20)
 
-= Что нового в v2.6.0 =
+= Что нового в v2.7.0 =
+
+  - Проверка дублей artist_id в bands_to_listen.json (root-root и внутри
+    одного linked) с предварительным подтверждением удаления.
+  - Компактное описание плейлиста одной строкой (≤ 300 символов) с
+    условиями отбора, режимом заливки и количеством треков.
+  - Режим «Дополнить» ([1] Дополнить / [2] Заменить / [3] Отменить)
+    с дедупликацией по URI, как в discover_playlist.py.
+  - В конце DRY-RUN (в TTY) можно сразу перейти к заливке в плейлист
+    без повторного прогона; last_run.json теперь сохраняется и в DRY-RUN.
+
+= v2.6.0 (2026-11-30) =
 
   Рефакторинг: логика обработки слота вынесена в bands_flow.py.
   - _collect_bundle_artists, _collapse_album_versions, process_artist,
@@ -48,6 +59,7 @@ from bands_config import (
     get_artist_group, get_artist_priority, get_artist_include_singles,
     get_artist_id, get_artist_linked,
     migrate_urls_to_ids,
+    find_duplicate_artist_ids, remove_duplicate_artist_ids,
     parse_csv_groups, parse_csv_priorities, filter_artists,
     dump_bands_json,
 )
@@ -56,10 +68,12 @@ from bands_cache import (
 )
 from bands_spotify import (
     _reset_api_counter, get_session_api_calls, _format_api_line,
-    _call_with_429_retry, update_playlist_description,
+    _call_with_429_retry, get_playlist_track_uris,
+    update_playlist_description,
 )
 from bands_dialogs import (
     build_args_interactive, print_groups, print_priorities,
+    _ask_playlist_action, ask_remove_duplicates,
 )
 from bands_flow import (
     process_artist, _apply_names,
@@ -120,12 +134,161 @@ def _print_matched(result):
               f"{result['track_count']} треков{deluxe_mark}{manual_mark}")
 
 
+def _print_upload_preview(run_payload, all_uris):
+    """Печать таблицы треков к заливке перед подтверждением."""
+    print()
+    print("─" * 60)
+    print(cc.c_bold("📋 К заливке:"))
+    for r in run_payload['artists']:
+        if r['status'] == 'matched':
+            m = r['matched']
+            deluxe_mark = " [deluxe-fallback]" if m.get('deluxe_fallback') else ""
+            manual = m.get('single_manual')
+            manual_mark = ""
+            if manual == 'include':
+                manual_mark = " [manual]"
+            elif manual == 'once':
+                manual_mark = " [once]"
+            lc = r.get('linked_count', 0)
+            bundle_mark = f" (+{lc})" if lc else ""
+            from_mark = ""
+            if lc and m.get('db_artist') and m['db_artist'] != r['artist_name']:
+                from_mark = f" от {m['db_artist']}"
+            print(f"   {r['artist_name']:30}{bundle_mark} → «{m['db_album']}»  "
+                  f"({r['track_count']} треков){deluxe_mark}{manual_mark}{from_mark}")
+    print(f"   ─────────────────────────────────────────────────")
+    print(cc.c_bold(f"   Итого: {len(all_uris)} треков"))
+    print("─" * 60)
+
+
+def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache):
+    """
+    v2.7.0: выбор действия с плейлистом ([1] Дополнить / [2] Заменить / [3] Отменить),
+    заливка чанками и обновление компактного описания (≤ 300 знаков).
+    """
+    _print_upload_preview(run_payload, all_uris)
+    print()
+    action = _ask_playlist_action()
+    if action == '3':
+        print(cc.c_error("❌ Отменено (last_run.json сохранён)"))
+        save_last_run(run_payload)
+        return
+
+    try:
+        append_stats = None
+        action_key = None
+
+        if action == '1':
+            # Режим «Дополнить»: подтягиваем текущие URI и дедуплицируем
+            action_key = 'append'
+            existing_uris = get_playlist_track_uris(reader.sp, playlist_id, reader=reader)
+            print(cc.c_dim(f"📥 В плейлисте уже {len(existing_uris)} треков"))
+            seen = set(existing_uris)
+            uris_to_add = []
+            skipped_existing = 0
+            for uri in all_uris:
+                if uri in seen:
+                    skipped_existing += 1
+                else:
+                    uris_to_add.append(uri)
+                    seen.add(uri)
+
+            if skipped_existing:
+                print(cc.c_dim(f"ℹ️  Уже есть в плейлисте (или дубль): {skipped_existing}"))
+
+            run_payload['playlist_action'] = 'append'
+            run_payload['skipped_existing'] = skipped_existing
+
+            if not uris_to_add:
+                print(cc.c_warn("⚠️  Новых треков нет — плейлист не изменён."))
+                append_stats = (0, skipped_existing)
+                desc_ok, desc_text = update_playlist_description(
+                    reader.sp, playlist_id, len(existing_uris),
+                    filters_meta=run_payload.get('filters'),
+                    action=action_key,
+                    append_stats=append_stats,
+                )
+                run_payload['playlist_description_updated'] = desc_ok
+                run_payload['playlist_description'] = desc_text
+                return
+
+            added = 0
+            for i in range(0, len(uris_to_add), CHUNK_SIZE):
+                chunk = uris_to_add[i:i + CHUNK_SIZE]
+                _call_with_429_retry(
+                    reader.sp.playlist_add_items, playlist_id, chunk,
+                    context='playlist_add',
+                )
+                added += len(chunk)
+                print(f"   + добавлено {added}/{len(uris_to_add)}")
+
+            run_payload['playlist_filled'] = True
+            run_payload['added_tracks'] = added
+            append_stats = (added, skipped_existing)
+            total_in_playlist = len(existing_uris) + added
+
+            desc_ok, desc_text = update_playlist_description(
+                reader.sp, playlist_id, total_in_playlist,
+                filters_meta=run_payload.get('filters'),
+                action=action_key,
+                append_stats=append_stats,
+            )
+            run_payload['playlist_description_updated'] = desc_ok
+            run_payload['playlist_description'] = desc_text
+            print(cc.c_matched(
+                f"✅ Готово: +{added} треков (всего ~{total_in_playlist}) в {playlist_id}"
+            ))
+            print(_format_api_line(prefix=""))
+
+        elif action == '2':
+            # Режим «Заменить содержимое»
+            action_key = 'replace'
+            run_payload['playlist_action'] = 'replace'
+
+            _call_with_429_retry(
+                reader.sp.playlist_replace_items, playlist_id, [],
+                context='playlist_replace',
+            )
+            run_payload['playlist_cleared'] = True
+            print("🧹 Плейлист очищен")
+
+            added = 0
+            for i in range(0, len(all_uris), CHUNK_SIZE):
+                chunk = all_uris[i:i + CHUNK_SIZE]
+                _call_with_429_retry(
+                    reader.sp.playlist_add_items, playlist_id, chunk,
+                    context='playlist_add',
+                )
+                added += len(chunk)
+                print(f"   + залито {added}/{len(all_uris)}")
+
+            run_payload['playlist_filled'] = True
+            run_payload['added_tracks'] = added
+
+            desc_ok, desc_text = update_playlist_description(
+                reader.sp, playlist_id, added,
+                filters_meta=run_payload.get('filters'),
+                action=action_key,
+            )
+            run_payload['playlist_description_updated'] = desc_ok
+            run_payload['playlist_description'] = desc_text
+
+            print(cc.c_matched(f"✅ Готово: {added} треков в {playlist_id}"))
+            print(_format_api_line(prefix=""))
+    except Exception as e:
+        print(cc.c_error(f"❌ Ошибка при работе с плейлистом: {e}"))
+    finally:
+        save_last_run(run_payload)
+        if cache is not None:
+            save_cache(cache)
+
+
 def main():
     if '--no-color' in sys.argv:
         cc.disable()
 
     parser = argparse.ArgumentParser(
-        description='Bands you should listen to (v2.6.0)',
+        description='Bands you should listen to (v2.7.0)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument('--dry-run', action='store_true',
@@ -156,6 +319,16 @@ def main():
 
     with open(BANDS_JSON, 'r', encoding='utf-8') as f:
         cfg = json.load(f)
+
+    # v2.7.0: проверка дублей artist_id (root-root и внутри одного linked)
+    duplicates = find_duplicate_artist_ids(cfg)
+    if duplicates and ask_remove_duplicates(duplicates):
+        n_removed = remove_duplicate_artist_ids(cfg, duplicates)
+        if n_removed:
+            dump_bands_json(cfg, BANDS_JSON)
+            print(cc.c_matched(
+                f"💾 Удалено дублей: {n_removed} ({BANDS_JSON.name} пересохранён)"
+            ))
 
     all_artists = cfg.get('artists', [])
 
@@ -234,7 +407,7 @@ def main():
         print(cc.c_dim(f"   ↳ bundle: {n_bundles} слотов с {n_linked_total} linked "
                        f"(один matched на бандл)"))
     print(f"🎯 Плейлист: {playlist_id}")
-    print(f"🚦 Режим: {'DRY-RUN' if args.dry_run else 'LIVE (очистка + заливка)'}")
+    print(f"🚦 Режим: {'DRY-RUN' if args.dry_run else 'LIVE (дополнение/замена)'}")
 
     singles_artists = [a for a in to_process if get_artist_include_singles(a)]
     if singles_artists:
@@ -253,12 +426,16 @@ def main():
     if _get_api_today is not None:
         try:
             s = _get_api_today()
-            pct = int(s['total'] / s['limit'] * 100) if s['limit'] else 0
-            print(cc.c_api(f"📊 API до запуска: Spotify {s['spotify']} + "
-                           f"Last.fm {s['lastfm']} = {s['total']}/{s['limit']} ({pct}%)"))
+            spotify_calls = s.get('spotify', s.get('total', 0))
+            limit = s.get('limit') or 0
+            if limit:
+                pct = int(spotify_calls / limit * 100)
+                print(cc.c_api(f"📊 API до запуска: Spotify {spotify_calls}/{limit} ({pct}%)"))
+            else:
+                print(cc.c_api(f"📊 API до запуска: Spotify {spotify_calls}"))
         except Exception as e:
             print(cc.c_warn(f"📊 API до запуска: счётчик недоступен ({e})"))
-    print()
+
 
     reader = SpotifyPlaylistReader(quiet=True)
 
@@ -266,6 +443,7 @@ def main():
         'run_at': datetime.now().isoformat(timespec='seconds'),
         'playlist_id': playlist_id,
         'dry_run': args.dry_run,
+        'playlist_action': 'dry-run' if args.dry_run else None,
         'cache_enabled': cache is not None,
         'filters': {
             'group': sorted(groups) if groups else None,
@@ -281,6 +459,7 @@ def main():
         'playlist_cleared': False,
         'playlist_filled': False,
         'added_tracks': 0,
+        'skipped_existing': 0,
         'total_skipped_low_priority': 0,
         'total_manual_singles_decided': 0,
         'total_cache_invalidated': 0,
@@ -376,79 +555,25 @@ def main():
     run_payload['total_cache_invalidated'] = cache_invalidated_total
     run_payload['total_manual_singles_decided'] = manual_singles_total
 
+    # Всегда сохраняем итоговые счётчики (в том числе в DRY-RUN)
+    save_last_run(run_payload)
+
     if not all_uris:
         print(cc.c_warn("⚠️  Ничего не собрано — плейлист не трогаем"))
-        save_last_run(run_payload)
         return
 
     if args.dry_run:
         print(cc.c_bold("🚦 DRY-RUN: плейлист НЕ трогаем"))
         print(f"   (live-прогон залил бы {len(all_uris)} треков)")
+        if sys.stdin.isatty():
+            proceed = input(
+                f"\nВсё же добавить эти {len(all_uris)} треков в плейлист? (y/n): "
+            ).strip().lower()
+            if proceed in ('y', 'yes'):
+                _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache)
         return
 
-    print()
-    print("─" * 60)
-    print(cc.c_bold("📋 К заливке:"))
-    for r in run_payload['artists']:
-        if r['status'] == 'matched':
-            m = r['matched']
-            deluxe_mark = " [deluxe-fallback]" if m.get('deluxe_fallback') else ""
-            manual = m.get('single_manual')
-            manual_mark = ""
-            if manual == 'include':
-                manual_mark = " [manual]"
-            elif manual == 'once':
-                manual_mark = " [once]"
-            lc = r.get('linked_count', 0)
-            bundle_mark = f" (+{lc})" if lc else ""
-            from_mark = ""
-            if lc and m.get('db_artist') and m['db_artist'] != r['artist_name']:
-                from_mark = f" от {m['db_artist']}"
-            print(f"   {r['artist_name']:30}{bundle_mark} → «{m['db_album']}»  "
-                  f"({r['track_count']} треков){deluxe_mark}{manual_mark}{from_mark}")
-    print(f"   ─────────────────────────────────────────────────")
-    print(cc.c_bold(f"   Итого: {len(all_uris)} треков"))
-    print("─" * 60)
-
-    confirm = input(f"\nОчистить плейлист и залить {len(all_uris)} треков? (y/n): ").strip().lower()
-    if confirm not in ('y', 'yes'):
-        print(cc.c_error("❌ Отменено (last_run.json сохранён)"))
-        save_last_run(run_payload)
-        return
-
-    try:
-        _call_with_429_retry(
-            reader.sp.playlist_replace_items, playlist_id, [],
-            context='playlist_replace',
-        )
-        run_payload['playlist_cleared'] = True
-        print("🧹 Плейлист очищен")
-
-        added = 0
-        for i in range(0, len(all_uris), CHUNK_SIZE):
-            chunk = all_uris[i:i + CHUNK_SIZE]
-            _call_with_429_retry(
-                reader.sp.playlist_add_items, playlist_id, chunk,
-                context='playlist_add',
-            )
-            added += len(chunk)
-            print(f"   + залито {added}/{len(all_uris)}")
-
-        run_payload['playlist_filled'] = True
-        run_payload['added_tracks'] = added
-
-        desc_ok, desc_text = update_playlist_description(reader.sp, playlist_id, added)
-        run_payload['playlist_description_updated'] = desc_ok
-        run_payload['playlist_description'] = desc_text
-
-        print(cc.c_matched(f"✅ Готово: {added} треков в {playlist_id}"))
-        print(_format_api_line(prefix=""))
-    except Exception as e:
-        print(cc.c_error(f"❌ Ошибка при работе с плейлистом: {e}"))
-    finally:
-        save_last_run(run_payload)
-        if cache is not None:
-            save_cache(cache)
+    _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache)
 
 
 if __name__ == '__main__':
