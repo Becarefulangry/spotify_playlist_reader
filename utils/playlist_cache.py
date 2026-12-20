@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-Единый кэш треков плейлистов (с snapshot_id, TTL и fallback на бэкапы)
-+ система бэкапов.
+Единый кэш треков плейлистов (snapshot_id, total_tracks, TTL, cooldown и бэкапы).
 """
 import os
 import json
@@ -16,17 +15,20 @@ class PlaylistCache:
         cache_dir: str = 'cache/playlists',
         backup_dir: str = 'cache/backups',
         ttl_seconds: Optional[int] = None,
+        check_cooldown_seconds: Optional[int] = None,
         legacy_cache_file: str = 'cache/playlist_cache.json',
     ):
         self.cache_dir = cache_dir
         self.backup_dir = backup_dir
         self.legacy_cache_file = legacy_cache_file
         env_ttl = os.getenv('CACHE_TTL', '3600')
+        env_cooldown = os.getenv('CACHE_CHECK_COOLDOWN', '300')  # 5 мин на повторную сверку
         self.ttl_seconds = int(ttl_seconds if ttl_seconds is not None else env_ttl)
+        self.check_cooldown_seconds = int(
+            check_cooldown_seconds if check_cooldown_seconds is not None else env_cooldown
+        )
         os.makedirs(cache_dir, exist_ok=True)
         os.makedirs(backup_dir, exist_ok=True)
-
-    # ========== ОСНОВНОЙ КЭШ ==========
 
     def get_cache_path(self, playlist_id: str, playlist_name: str = '') -> str:
         safe_name = "".join(
@@ -57,32 +59,40 @@ class PlaylistCache:
         playlist_name: str,
         tracks: List[Dict],
         snapshot_id: str = '',
+        remote_total: Optional[int] = None,
         updated_after_removal: bool = False,
     ) -> str:
         existing = self._find_existing_cache_file(playlist_id, playlist_name)
         prev_snapshot = ''
+        prev_checked_at = ''
         if existing:
             try:
                 with open(existing, 'r', encoding='utf-8') as f:
                     prev = json.load(f)
                 prev_snapshot = prev.get('snapshot_id', '')
+                prev_checked_at = prev.get('last_checked_at', '')
             except Exception:
-                prev_snapshot = ''
+                pass
 
         now_iso = datetime.now().isoformat()
         filepath = self.get_cache_path(playlist_id, playlist_name)
+        tracks_count = len(tracks)
         data = {
             'playlist_id': playlist_id,
             'playlist_name': playlist_name or 'Без названия',
             'snapshot_id': snapshot_id or prev_snapshot,
             'cached_at': now_iso,
             'updated_at': now_iso,
-            'total_tracks': len(tracks),
+            'last_checked_at': now_iso or prev_checked_at,
+            'total_tracks': tracks_count,
+            'remote_total': remote_total if remote_total is not None else tracks_count,
             'updated_after_removal': updated_after_removal,
             'tracks': tracks,
         }
-        with open(filepath, 'w', encoding='utf-8') as f:
+        tmp = filepath + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, filepath)
 
         if existing and existing != filepath and os.path.exists(existing):
             try:
@@ -91,6 +101,23 @@ class PlaylistCache:
                 pass
 
         return filepath
+
+    def mark_checked(self, playlist_id: str, remote_total: Optional[int] = None, snapshot_id: str = '') -> None:
+        entry = self.load_playlist_entry(playlist_id)
+        if not entry:
+            return
+        filepath = self._find_existing_cache_file(playlist_id, entry.get('playlist_name', ''))
+        if not filepath:
+            return
+        entry['last_checked_at'] = datetime.now().isoformat()
+        if remote_total is not None:
+            entry['remote_total'] = remote_total
+        if snapshot_id:
+            entry['snapshot_id'] = snapshot_id
+        tmp = filepath + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(entry, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, filepath)
 
     def load_playlist_entry(self, playlist_id: str, playlist_name: str = '') -> Optional[Dict]:
         filepath = self._find_existing_cache_file(playlist_id, playlist_name)
@@ -102,32 +129,36 @@ class PlaylistCache:
                     data.setdefault('playlist_id', playlist_id)
                     data.setdefault('playlist_name', playlist_name or 'Без названия')
                     data.setdefault('snapshot_id', '')
+                    data.setdefault('total_tracks', len(data['tracks']))
                     return data
             except (json.JSONDecodeError, KeyError, OSError):
                 pass
 
-        # Мягкая миграция из legacy cache/playlist_cache.json
         if os.path.exists(self.legacy_cache_file):
             try:
                 with open(self.legacy_cache_file, 'r', encoding='utf-8') as f:
                     legacy = json.load(f)
                 entry = legacy.get(playlist_id)
                 if isinstance(entry, dict) and 'tracks' in entry:
+                    tracks = entry.get('tracks', [])
                     migrated = {
                         'playlist_id': playlist_id,
                         'playlist_name': entry.get('playlist_name', playlist_name or 'Без названия'),
                         'snapshot_id': entry.get('snapshot_id', ''),
                         'cached_at': entry.get('cached_at', datetime.now().isoformat()),
                         'updated_at': entry.get('cached_at', datetime.now().isoformat()),
-                        'total_tracks': len(entry.get('tracks', [])),
+                        'last_checked_at': entry.get('cached_at', datetime.now().isoformat()),
+                        'total_tracks': len(tracks),
+                        'remote_total': entry.get('original_total', len(tracks)),
                         'updated_after_removal': bool(entry.get('updated_after_removal', False)),
-                        'tracks': entry.get('tracks', []),
+                        'tracks': tracks,
                     }
                     self.save_playlist_tracks(
                         playlist_id,
                         migrated['playlist_name'],
                         migrated['tracks'],
                         snapshot_id=migrated['snapshot_id'],
+                        remote_total=migrated['remote_total'],
                         updated_after_removal=migrated['updated_after_removal'],
                     )
                     return migrated
@@ -150,78 +181,58 @@ class PlaylistCache:
         except (ValueError, TypeError):
             return False
 
-    def evaluate_cache_status(
+    def is_check_in_cooldown(self, entry: Optional[Dict], cooldown_seconds: Optional[int] = None) -> bool:
+        if not entry:
+            return False
+        cooldown = self.check_cooldown_seconds if cooldown_seconds is None else cooldown_seconds
+        ts = entry.get('last_checked_at') or entry.get('cached_at')
+        if not ts:
+            return False
+        try:
+            checked_at = datetime.fromisoformat(ts)
+            return (datetime.now() - checked_at).total_seconds() < cooldown
+        except (ValueError, TypeError):
+            return False
+
+    def evaluate_remote_diff(
         self,
         playlist_id: str,
+        remote_total: Optional[int] = None,
         current_snapshot_id: Optional[str] = None,
         playlist_name: str = '',
     ) -> Tuple[str, Optional[Dict]]:
         """
         Возвращает (status, entry):
-          - 'fresh'          : TTL актуален и snapshot_id (если известен) совпадает
-          - 'snapshot_match' : snapshot_id совпал, даже если TTL истёк
-          - 'stale_snapshot' : snapshot_id изменился (ручное вмешательство)
-          - 'stale_ttl'      : запись есть, но TTL истёк (snapshot_id не передан)
           - 'missing'        : кэша нет
+          - 'count_mismatch' : количество треков в кэше != remote_total (нужно обновить)
+          - 'snapshot_diff'  : snapshot_id изменился при известном remote_total
+          - 'match'          : количество совпало (и snapshot_id, если передан)
         """
         entry = self.load_playlist_entry(playlist_id, playlist_name)
         if not entry:
             return 'missing', None
 
+        cached_tracks = entry.get('tracks', [])
+        cached_total = entry.get('total_tracks', len(cached_tracks))
         cached_snap = entry.get('snapshot_id', '')
-        fresh = self.is_entry_fresh(entry)
 
-        if current_snapshot_id:
-            if cached_snap and current_snapshot_id == cached_snap:
-                return ('fresh' if fresh else 'snapshot_match'), entry
-            return 'stale_snapshot', entry
+        if remote_total is not None and remote_total != cached_total:
+            return 'count_mismatch', entry
 
-        return ('fresh' if fresh else 'stale_ttl'), entry
+        if current_snapshot_id and cached_snap and current_snapshot_id != cached_snap:
+            return 'snapshot_diff', entry
 
-    def remove_tracks_from_cache(
-        self,
-        playlist_id: str,
-        track_ids_or_uris: List[str],
-        new_snapshot_id: str = '',
-        playlist_name: str = '',
-    ) -> Optional[List[Dict]]:
-        entry = self.load_playlist_entry(playlist_id, playlist_name)
-        if not entry:
-            return None
-        target_ids = {
-            t.replace('spotify:track:', '').strip()
-            for t in track_ids_or_uris
-            if t
-        }
-        remaining = [
-            tr for tr in entry.get('tracks', [])
-            if (tr.get('track_id') or '').strip() not in target_ids
-        ]
-        self.save_playlist_tracks(
-            playlist_id,
-            entry.get('playlist_name', playlist_name or 'Без названия'),
-            remaining,
-            snapshot_id=new_snapshot_id or entry.get('snapshot_id', ''),
-            updated_after_removal=True,
-        )
-        return remaining
+        return 'match', entry
 
     def clear_cache(self, playlist_id: Optional[str] = None) -> int:
         removed = 0
-        if playlist_id:
-            for path in glob.glob(os.path.join(self.cache_dir, f"{playlist_id}*.json")):
-                try:
-                    os.remove(path)
-                    removed += 1
-                except OSError:
-                    pass
-        else:
-            for path in glob.glob(os.path.join(self.cache_dir, "*.json")):
-                try:
-                    os.remove(path)
-                    removed += 1
-                except OSError:
-                    pass
+        pattern = f"{playlist_id}*.json" if playlist_id else "*.json"
+        for path in glob.glob(os.path.join(self.cache_dir, pattern)):
+            try:
+                os.remove(path)
+                removed += 1
+            except OSError:
+                pass
         return removed
 
     def get_fallback_tracks(self, playlist_id: str, playlist_name: str = '') -> Tuple[Optional[List[Dict]], str]:
@@ -238,7 +249,6 @@ class PlaylistCache:
     def _get_backup_path(self, playlist_id: str, backup_time: str = None) -> Optional[str]:
         if backup_time:
             return os.path.join(self.backup_dir, f"{playlist_id}_{backup_time}.json")
-
         backups = self.list_backups()
         matching = [b for b in backups if b['playlist_id'] == playlist_id]
         if not matching:
@@ -246,13 +256,7 @@ class PlaylistCache:
         matching.sort(key=lambda x: x['backup_at'], reverse=True)
         return matching[0]['file_path']
 
-    def create_backup(
-        self,
-        playlist_id: str,
-        playlist_name: str,
-        tracks: List[Dict],
-        operation: str = 'unknown',
-    ) -> str:
+    def create_backup(self, playlist_id: str, playlist_name: str, tracks: List[Dict], operation: str = 'unknown') -> str:
         backup_time = datetime.now().strftime('%Y%m%d_%H%M%S')
         filepath = os.path.join(self.backup_dir, f"{playlist_id}_{backup_time}.json")
         data = {

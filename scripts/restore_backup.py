@@ -5,12 +5,16 @@
 import sys
 import os
 import json
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.spotify_client import SpotifyPlaylistReader
 from utils.playlist_cache import PlaylistCache
 from utils.progress_bar import Spinner
+
+CHUNK_SIZE = 100
+PAUSE_BETWEEN_CHUNKS = 1.0
 
 
 def main():
@@ -82,37 +86,45 @@ def main():
 
     try:
         print("   Удаление текущих треков...")
+        probe = reader._fetch_remote_playlist_probe(playlist_id)
         spinner = Spinner("Получение текущего состояния...")
         spinner.start()
-        current_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False)
+        current_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
         spinner.stop()
 
         new_snapshot_id = ''
         if current_tracks:
             all_uris = [f"spotify:track:{t['track_id']}" for t in current_tracks if t.get('track_id')]
-            for i in range(0, len(all_uris), 100):
-                chunk = all_uris[i:i + 100]
+            for i in range(0, len(all_uris), CHUNK_SIZE):
+                chunk = all_uris[i:i + CHUNK_SIZE]
                 resp = reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
+                reader.api_calls += 1
                 if isinstance(resp, dict) and resp.get('snapshot_id'):
                     new_snapshot_id = resp['snapshot_id']
                 print(f"     Удалено {len(chunk)} треков")
+                if i + CHUNK_SIZE < len(all_uris):
+                    time.sleep(PAUSE_BETWEEN_CHUNKS)
         else:
             print("   Плейлист пуст")
 
         print("   Добавление треков из бэкапа...")
         backup_uris = [f"spotify:track:{t['track_id']}" for t in backup_tracks if t.get('track_id')]
-        for i in range(0, len(backup_uris), 100):
-            chunk = backup_uris[i:i + 100]
+        for i in range(0, len(backup_uris), CHUNK_SIZE):
+            chunk = backup_uris[i:i + CHUNK_SIZE]
             resp = reader.sp.playlist_add_items(playlist_id, chunk)
+            reader.api_calls += 1
             if isinstance(resp, dict) and resp.get('snapshot_id'):
                 new_snapshot_id = resp['snapshot_id']
             print(f"     Добавлено {len(chunk)} треков")
+            if i + CHUNK_SIZE < len(backup_uris):
+                time.sleep(PAUSE_BETWEEN_CHUNKS)
 
         cache.save_playlist_tracks(
             playlist_id=playlist_id,
             playlist_name=playlist_name,
             tracks=backup_tracks,
             snapshot_id=new_snapshot_id,
+            remote_total=len(backup_tracks),
             updated_after_removal=False,
         )
         cache.confirm_backup(playlist_id)
@@ -122,7 +134,12 @@ def main():
         print("   Бэкап помечен как 'success' (удалится при выходе).")
         return True
 
+    except KeyboardInterrupt:
+        print("\n⚠️ Восстановление прервано пользователем. Бэкап сохранён (pending).")
+        return False
     except Exception as e:
+        if reader._is_quota_exceeded(e):
+            reader._quota_blocked = True
         print(f"\n❌ ОШИБКА при восстановлении: {e}")
         print("   Бэкап сохранён, попробуйте ещё раз.")
         return False

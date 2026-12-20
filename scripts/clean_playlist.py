@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Удаление прослушанных треков из плейлиста
-С системой бэкапов и единым кэшем (snapshot_id + мягкий fallback на чтение).
+С системой бэкапов и единым кэшем (snapshot_id + сверка total + мягкий fallback на чтение).
 """
 import sys
 import os
@@ -188,20 +188,18 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
     if entry:
         playlist_name = entry.get('playlist_name', playlist_name)
 
-    try:
-        playlist = reader.sp.playlist(playlist_id, fields='name,description,snapshot_id')
-        reader.api_calls += 1
-        playlist_name = playlist.get('name', playlist_name)
-        current_description = playlist.get('description')
+    probe = reader._fetch_remote_playlist_probe(playlist_id)
+    if probe:
+        playlist_name = probe.get('name') or playlist_name
+        current_description = probe.get('description')
         print(f"\n📝 Плейлист: {playlist_name}")
-    except Exception as e:
-        print(f"⚠️ Не удалось получить информацию: {e}")
+    else:
         print(f"\n📝 Плейлист: {playlist_name}")
 
-    print("\n📥 Загрузка треков из плейлиста (с проверкой кэша и snapshot_id)...")
+    print("\n📥 Загрузка треков из плейлиста (с проверкой кэша, total и snapshot_id)...")
     spinner = Spinner("Загрузка треков...")
     spinner.start()
-    tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False)
+    tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
     spinner.stop()
 
     if not tracks:
@@ -287,6 +285,7 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
         for i in range(0, len(uris_to_remove), CHUNK_SIZE):
             chunk = uris_to_remove[i:i + CHUNK_SIZE]
             resp = reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
+            reader.api_calls += 1
             if isinstance(resp, dict) and resp.get('snapshot_id'):
                 new_snapshot_id = resp['snapshot_id']
             pb.update(i + len(chunk))
@@ -302,17 +301,10 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
             playlist_name=playlist_name,
             tracks=remaining_tracks,
             snapshot_id=new_snapshot_id,
+            remote_total=len(remaining_tracks),
             updated_after_removal=True,
         )
         playlist_cache.confirm_backup(playlist_id)
-
-        if current_description is None:
-            try:
-                pl_info = reader.sp.playlist(playlist_id)
-                reader.api_calls += 1
-                current_description = (pl_info or {}).get('description')
-            except Exception:
-                current_description = None
 
         update_after_clean_description(
             reader,
@@ -385,7 +377,7 @@ def main():
             for i, p in enumerate(found, 1):
                 name = p.get('name', 'Без названия')[:55]
                 status = "🔓" if p.get('public', False) else "🔒"
-                track_count = p.get('tracks', {}).get('total', 0)
+                track_count = (p.get('items') or p.get('tracks') or {}).get('total', 0)
                 print(f"[{i:3}] {name:55} {status} ({track_count} треков)")
             print("-" * 70)
 

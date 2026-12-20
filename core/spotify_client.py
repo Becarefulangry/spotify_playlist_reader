@@ -1,7 +1,9 @@
 import os
 import json
 import time
+import random
 from datetime import datetime
+from email.utils import parsedate_to_datetime
 from typing import List, Dict, Optional
 import spotipy
 from spotipy.oauth2 import SpotifyOAuth
@@ -34,6 +36,7 @@ class SpotifyPlaylistReader:
         self.redirect_uri = os.getenv('SPOTIFY_REDIRECT_URI')
         self.cache_file = os.getenv('CACHE_FILE', 'cache/playlist_cache.json')
         self.cache_ttl = int(os.getenv('CACHE_TTL', 3600))  # 1 час по умолчанию
+        self.cache_check_cooldown = int(os.getenv('CACHE_CHECK_COOLDOWN', 300))  # 5 мин на сверку
 
         # Параметры подключения к БД
         self.db_host = os.getenv('DB_HOST', 'localhost')
@@ -66,6 +69,7 @@ class SpotifyPlaylistReader:
         # Единый источник правды для кэша треков плейлистов
         self.track_cache = PlaylistCache(
             ttl_seconds=self.cache_ttl,
+            check_cooldown_seconds=self.cache_check_cooldown,
             legacy_cache_file=self.cache_file,
         )
         # Сохранённый атрибут для обратной совместимости
@@ -76,6 +80,15 @@ class SpotifyPlaylistReader:
         self.playlists_cache_ttl = int(os.getenv('PLAYLISTS_CACHE_TTL', 3600))  # 1 час
         self.playlists_cache = self._load_playlists_cache()
 
+        # Счетчик API запросов для мониторинга
+        self.api_calls = 0
+
+        # Текущий пользователь (кэшируем для фильтрации)
+        self._current_user = None
+
+        # Флаг остановки при исчерпании квоты (QUOTA_EXCEEDED)
+        self._quota_blocked = False
+
         # Проверяем токен
         self._check_token()
 
@@ -83,14 +96,8 @@ class SpotifyPlaylistReader:
         self.db_connection = None
         self._connect_db()
 
-        # Счетчик API запросов для мониторинга
-        self.api_calls = 0
-
-        # Текущий пользователь (кэшируем для фильтрации)
-        self._current_user = None
-
         # Дополнительные настройки кэша
-        self.cache_version = '2.0'
+        self.cache_version = '2.1'
         self.max_cache_size = 100
 
     def _log(self, message, level="INFO"):
@@ -119,9 +126,15 @@ class SpotifyPlaylistReader:
         """Проверяет и обновляет токен доступа"""
         try:
             user = self.sp.current_user()
-            self._log(f"✅ {user['display_name']}")
+            self._current_user = user
+            self.api_calls += 1
+            self._log(f"✅ {user.get('display_name', 'Пользователь')}")
             return True
         except spotipy.exceptions.SpotifyException as e:
+            if self._is_quota_exceeded(e):
+                self._quota_blocked = True
+                self._log("🛑 QUOTA_EXCEEDED при проверке токена", "ERROR")
+                return False
             if e.http_status == 401:
                 self._log("🔄 Обновление токена...")
                 self.sp.auth_manager.refresh_access_token()
@@ -145,8 +158,10 @@ class SpotifyPlaylistReader:
 
     def _save_cache(self):
         """Сохраняет legacy-кэш в файл"""
-        with open(self.cache_file, 'w', encoding='utf-8') as f:
+        tmp = self.cache_file + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(self.cache, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, self.cache_file)
 
     def _is_cache_valid(self, playlist_id):
         """
@@ -175,6 +190,76 @@ class SpotifyPlaylistReader:
         msg = str(exc).lower()
         return '429' in msg or 'rate/request limit' in msg or 'retry will occur after' in msg
 
+    def _is_quota_exceeded(self, exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return 'quota_exceeded' in msg or 'quota exceeded' in msg
+
+    def _parse_retry_after(self, exc: Exception, attempt: int = 0) -> float:
+        headers = getattr(exc, 'headers', None) or {}
+        raw = headers.get('Retry-After') or headers.get('retry-after')
+        if raw:
+            try:
+                return max(1.0, float(raw))
+            except ValueError:
+                try:
+                    dt = parsedate_to_datetime(raw)
+                    now = datetime.now(dt.tzinfo) if dt.tzinfo else datetime.now()
+                    return max(1.0, (dt - now).total_seconds())
+                except Exception:
+                    pass
+        return min(2 ** attempt, 15) + random.uniform(0.2, 1.0)
+
+    def _fetch_remote_playlist_probe(self, playlist_id: str) -> Optional[Dict]:
+        """
+        1 лёгкий запрос на сверку метаданных и количества треков вызванного плейлиста.
+        """
+        if self._quota_blocked:
+            return None
+        try:
+            self.api_calls += 1
+            meta = self.sp.playlist(
+                playlist_id,
+                fields='name,description,snapshot_id,items(total),tracks(total)'
+            )
+            if not isinstance(meta, dict):
+                return None
+            items_block = meta.get('items') or meta.get('tracks') or {}
+            return {
+                'name': meta.get('name', ''),
+                'description': meta.get('description'),
+                'snapshot_id': meta.get('snapshot_id', ''),
+                'total': items_block.get('total'),
+            }
+        except TypeError:
+            try:
+                self.api_calls += 1
+                meta = self.sp.playlist(playlist_id)
+                if not isinstance(meta, dict):
+                    return None
+                items_block = meta.get('items') or meta.get('tracks') or {}
+                return {
+                    'name': meta.get('name', ''),
+                    'description': meta.get('description'),
+                    'snapshot_id': meta.get('snapshot_id', ''),
+                    'total': items_block.get('total'),
+                }
+            except Exception as e:
+                if self._is_quota_exceeded(e):
+                    self._quota_blocked = True
+                return None
+        except spotipy.exceptions.SpotifyException as e:
+            if self._is_quota_exceeded(e):
+                self._quota_blocked = True
+                self._log("🛑 QUOTA_EXCEEDED: запросы приостановлены", "ERROR")
+                return None
+            if e.http_status == 429:
+                wait = self._parse_retry_after(e, 0)
+                self._log(f"⏳ 429 при сверке {playlist_id}, Retry-After={wait:.1f}с", "WARNING")
+                time.sleep(wait)
+            return None
+        except Exception:
+            return None
+
     def _get_remote_snapshot_id(self, playlist_id: str) -> Optional[str]:
         """
         Получает актуальный snapshot_id:
@@ -188,20 +273,9 @@ class SpotifyPlaylistReader:
                     if snap:
                         return snap
 
-        try:
-            self.api_calls += 1
-            meta = self.sp.playlist(playlist_id, fields='snapshot_id,name')
-            if isinstance(meta, dict) and meta.get('snapshot_id'):
-                return meta.get('snapshot_id')
-        except TypeError:
-            try:
-                meta = self.sp.playlist(playlist_id)
-                if isinstance(meta, dict) and meta.get('snapshot_id'):
-                    return meta.get('snapshot_id')
-            except Exception:
-                return None
-        except Exception:
-            return None
+        probe = self._fetch_remote_playlist_probe(playlist_id)
+        if isinstance(probe, dict) and probe.get('snapshot_id'):
+            return probe.get('snapshot_id')
         return None
 
     def _extract_track_from_item(self, item):
@@ -260,38 +334,63 @@ class SpotifyPlaylistReader:
         """
         Загружает плейлист из API Spotify и сохраняет в единый PlaylistCache.
         """
+        if self._quota_blocked:
+            if allow_fallback:
+                fallback_tracks, src = self.track_cache.get_fallback_tracks(playlist_id)
+                if fallback_tracks is not None:
+                    self._log(
+                        f"⚠️ QUOTA_EXCEEDED: использован fallback из {src} "
+                        f"({len(fallback_tracks)} треков)",
+                        "WARNING",
+                    )
+                    return fallback_tracks
+            return None
+
         self.api_calls += 1
         self._log(f"🌐 API #{self.api_calls}: {playlist_id}")
 
         try:
             playlist = self.sp.playlist(playlist_id)
-
             all_items = []
+            remote_total = None
+            items_block = playlist.get('items') or playlist.get('tracks') or {}
+            if isinstance(items_block, dict):
+                remote_total = items_block.get('total')
 
             try:
                 results = self.sp.playlist_tracks(playlist_id, limit=100)
                 self.api_calls += 1
-                all_items.extend(results['items'])
+                all_items.extend(results.get('items', []))
+                if remote_total is None:
+                    remote_total = results.get('total')
 
-                while results['next']:
+                while results.get('next'):
                     results = self.sp.next(results)
                     self.api_calls += 1
-                    all_items.extend(results['items'])
+                    all_items.extend(results.get('items', []))
 
             except Exception as e:
+                if self._is_quota_exceeded(e):
+                    self._quota_blocked = True
+                    raise
                 if self._is_rate_limit_error(e):
                     raise
                 self._log(f"⚠️ Ошибка playlist_tracks: {e}")
                 try:
                     results = self.sp.playlist_items(playlist_id, limit=100)
                     self.api_calls += 1
-                    all_items.extend(results['items'])
+                    all_items.extend(results.get('items', []))
+                    if remote_total is None:
+                        remote_total = results.get('total')
 
-                    while results['next']:
+                    while results.get('next'):
                         results = self.sp.next(results)
                         self.api_calls += 1
-                        all_items.extend(results['items'])
+                        all_items.extend(results.get('items', []))
                 except Exception as e2:
+                    if self._is_quota_exceeded(e2):
+                        self._quota_blocked = True
+                        raise
                     if self._is_rate_limit_error(e2):
                         raise
                     self._log(f"❌ Ошибка: {e2}", "ERROR")
@@ -309,12 +408,14 @@ class SpotifyPlaylistReader:
 
             playlist_name = playlist.get('name', 'Без названия')
             snapshot_id = playlist.get('snapshot_id', '')
+            effective_remote_total = remote_total if remote_total is not None else len(all_items)
 
             self.track_cache.save_playlist_tracks(
                 playlist_id=playlist_id,
                 playlist_name=playlist_name,
                 tracks=formatted_tracks,
                 snapshot_id=snapshot_id,
+                remote_total=effective_remote_total,
                 updated_after_removal=False,
             )
 
@@ -324,6 +425,7 @@ class SpotifyPlaylistReader:
                 'playlist_name': playlist_name,
                 'total_tracks': len(formatted_tracks),
                 'original_total': len(all_items),
+                'remote_total': effective_remote_total,
                 'api_calls': self.api_calls,
                 'cache_version': self.cache_version,
                 'snapshot_id': snapshot_id
@@ -336,15 +438,17 @@ class SpotifyPlaylistReader:
             return formatted_tracks
 
         except spotipy.exceptions.SpotifyException as e:
-            if e.http_status == 401:
+            if self._is_quota_exceeded(e):
+                self._quota_blocked = True
+            if e.http_status == 401 and not self._quota_blocked:
                 self._check_token()
                 return self._fetch_playlist_from_api(playlist_id, allow_fallback=allow_fallback)
 
-            if allow_fallback and self._is_rate_limit_error(e):
+            if allow_fallback and (self._is_rate_limit_error(e) or self._quota_blocked):
                 fallback_tracks, src = self.track_cache.get_fallback_tracks(playlist_id)
                 if fallback_tracks is not None:
                     self._log(
-                        f"⚠️ Rate limit (429): использован fallback из {src} "
+                        f"⚠️ Rate limit / quota: использован fallback из {src} "
                         f"({len(fallback_tracks)} треков)",
                         "WARNING",
                     )
@@ -353,11 +457,13 @@ class SpotifyPlaylistReader:
             self._log(f"❌ Spotify API ошибка: {e}", "ERROR")
             return None
         except Exception as e:
-            if allow_fallback and self._is_rate_limit_error(e):
+            if self._is_quota_exceeded(e):
+                self._quota_blocked = True
+            if allow_fallback and (self._is_rate_limit_error(e) or self._quota_blocked):
                 fallback_tracks, src = self.track_cache.get_fallback_tracks(playlist_id)
                 if fallback_tracks is not None:
                     self._log(
-                        f"⚠️ Rate limit (429): использован fallback из {src} "
+                        f"⚠️ Rate limit / quota: использован fallback из {src} "
                         f"({len(fallback_tracks)} треков)",
                         "WARNING",
                     )
@@ -369,33 +475,84 @@ class SpotifyPlaylistReader:
         self,
         playlist_url,
         force_refresh=False,
-        allow_stale_on_snapshot_mismatch=True,
+        allow_stale_on_snapshot_mismatch=False,
+        probe: Optional[Dict] = None,
     ):
         """
-        Получает треклист плейлиста с использованием единого кэша и проверкой snapshot_id.
+        Получает треклист плейлиста с использованием единого кэша, cooldown и сверкой количества треков.
         """
         playlist_id = self._extract_playlist_id(playlist_url)
+        entry = self.track_cache.load_playlist_entry(playlist_id)
+
+        if not force_refresh and entry and self.track_cache.is_check_in_cooldown(entry):
+            tracks = entry.get('tracks', [])
+            self._log(f"📦 Кэш (cooldown): {playlist_id} ({len(tracks)} треков)")
+            return tracks
+
+        if self._quota_blocked:
+            fallback_tracks, src = self.track_cache.get_fallback_tracks(playlist_id)
+            if fallback_tracks is not None:
+                self._log(f"⚠️ Квота исчерпана, fallback из {src}", "WARNING")
+                return fallback_tracks
+            return None
 
         if not force_refresh:
-            remote_snap = self._get_remote_snapshot_id(playlist_id)
-            status, entry = self.track_cache.evaluate_cache_status(
-                playlist_id,
-                current_snapshot_id=remote_snap,
-            )
+            if probe is None:
+                probe = self._fetch_remote_playlist_probe(playlist_id)
 
-            if status in ('fresh', 'snapshot_match') and entry is not None:
-                tracks = entry.get('tracks', [])
-                self._log(f"📦 Кэш ({status}): {playlist_id} ({len(tracks)} треков)")
-                return tracks
+            remote_total = probe.get('total') if isinstance(probe, dict) else None
+            remote_snap = probe.get('snapshot_id', '') if isinstance(probe, dict) else ''
 
-            if status == 'stale_snapshot' and entry is not None and allow_stale_on_snapshot_mismatch:
-                tracks = entry.get('tracks', [])
-                self._log(
-                    f"⚠️ Плейлист {playlist_id} изменён вручную (snapshot_id не совпал) — "
-                    f"используем локальный кэш ({len(tracks)} треков) в мягком режиме.",
-                    "WARNING",
+            if entry is not None and remote_total is not None:
+                status, _ = self.track_cache.evaluate_remote_diff(
+                    playlist_id=playlist_id,
+                    remote_total=remote_total,
+                    current_snapshot_id=remote_snap,
                 )
-                return tracks
+                cached_total = entry.get('total_tracks', len(entry.get('tracks', [])))
+
+                if status == 'match':
+                    self.track_cache.mark_checked(
+                        playlist_id,
+                        remote_total=remote_total,
+                        snapshot_id=remote_snap,
+                    )
+                    self._log(f"✅ Кэш актуален ({cached_total} == {remote_total}): {playlist_id}")
+                    return entry.get('tracks', [])
+
+                if status == 'count_mismatch':
+                    self._log(
+                        f"🔄 Расхождение треков ({playlist_id}): кэш={cached_total}, Spotify={remote_total} — обновляем",
+                        "INFO",
+                    )
+                    return self._fetch_playlist_from_api(playlist_id, allow_fallback=True)
+
+                if status == 'snapshot_diff' and allow_stale_on_snapshot_mismatch:
+                    self.track_cache.mark_checked(
+                        playlist_id,
+                        remote_total=remote_total,
+                        snapshot_id=remote_snap,
+                    )
+                    self._log(
+                        f"⚠️ Плейлист {playlist_id} изменён (snapshot_id не совпал, total={remote_total}) — мягкий кэш",
+                        "WARNING",
+                    )
+                    return entry.get('tracks', [])
+
+            if entry is not None and remote_total is None:
+                remote_snap = remote_snap or self._get_remote_snapshot_id(playlist_id) or ''
+                status, _ = self.track_cache.evaluate_cache_status(
+                    playlist_id,
+                    current_snapshot_id=remote_snap or None,
+                ) if hasattr(self.track_cache, 'evaluate_cache_status') else ('stale_ttl', entry)
+                if status in ('fresh', 'snapshot_match'):
+                    tracks = entry.get('tracks', [])
+                    self._log(f"📦 Кэш ({status}): {playlist_id} ({len(tracks)} треков)")
+                    return tracks
+                if status == 'stale_snapshot' and allow_stale_on_snapshot_mismatch:
+                    tracks = entry.get('tracks', [])
+                    self._log(f"⚠️ Кэш (stale_snapshot, мягкий режим): {playlist_id}", "WARNING")
+                    return tracks
 
         return self._fetch_playlist_from_api(playlist_id, allow_fallback=True)
 
@@ -433,6 +590,7 @@ class SpotifyPlaylistReader:
             playlist_name=playlist_name,
             tracks=remaining_tracks,
             snapshot_id=snap,
+            remote_total=len(remaining_tracks),
             updated_after_removal=True,
         )
 
@@ -442,6 +600,7 @@ class SpotifyPlaylistReader:
             'playlist_name': playlist_name,
             'total_tracks': len(remaining_tracks),
             'original_total': len(remaining_tracks),
+            'remote_total': len(remaining_tracks),
             'api_calls': self.api_calls,
             'updated_after_removal': True,
             'cache_version': self.cache_version,
@@ -488,7 +647,9 @@ class SpotifyPlaylistReader:
             stats['playlists'][pid] = {
                 'name': data.get('playlist_name', 'Без названия'),
                 'tracks': len(tracks),
+                'remote_total': data.get('remote_total', len(tracks)),
                 'cached_at': data.get('cached_at', 'неизвестно'),
+                'last_checked_at': data.get('last_checked_at', 'неизвестно'),
                 'snapshot_id': data.get('snapshot_id', ''),
                 'is_valid': self.track_cache.is_entry_fresh(data),
             }
@@ -507,8 +668,11 @@ class SpotifyPlaylistReader:
 
     def _save_playlists_cache(self):
         """Сохраняет кэш списка плейлистов"""
-        with open(self.playlists_cache_file, 'w', encoding='utf-8') as f:
+        os.makedirs(os.path.dirname(self.playlists_cache_file) or '.', exist_ok=True)
+        tmp = self.playlists_cache_file + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
             json.dump(self.playlists_cache, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, self.playlists_cache_file)
 
     def _is_playlists_cache_valid(self):
         """Проверяет валидность кэша списка плейлистов"""
@@ -524,7 +688,7 @@ class SpotifyPlaylistReader:
 
     def get_current_user(self):
         """Получает информацию о текущем пользователе"""
-        if self._current_user is None:
+        if self._current_user is None and not self._quota_blocked:
             try:
                 self._current_user = self.sp.current_user()
                 self.api_calls += 1
@@ -550,6 +714,11 @@ class SpotifyPlaylistReader:
             if owned_only:
                 playlists = self._filter_owned_playlists(playlists)
             return playlists
+
+        if self._quota_blocked and self.playlists_cache.get('playlists'):
+            self._log("⚠️ QUOTA_EXCEEDED: использован кэш списка плейлистов", "WARNING")
+            playlists = self.playlists_cache.get('playlists', [])
+            return self._filter_owned_playlists(playlists) if owned_only else playlists
 
         self._log("🌐 Загрузка списка плейлистов из API...")
         playlists = []
@@ -588,8 +757,10 @@ class SpotifyPlaylistReader:
             return playlists
 
         except Exception as e:
-            if self._is_rate_limit_error(e) and self.playlists_cache.get('playlists'):
-                self._log("⚠️ Rate limit (429): использован кэш списка плейлистов", "WARNING")
+            if self._is_quota_exceeded(e):
+                self._quota_blocked = True
+            if (self._is_rate_limit_error(e) or self._quota_blocked) and self.playlists_cache.get('playlists'):
+                self._log("⚠️ Rate limit / quota: использован кэш списка плейлистов", "WARNING")
                 playlists = self.playlists_cache.get('playlists', [])
                 return self._filter_owned_playlists(playlists) if owned_only else playlists
             self._log(f"❌ Ошибка: {e}", "ERROR")
@@ -598,6 +769,9 @@ class SpotifyPlaylistReader:
     def _fetch_playlist_with_retry(self, playlist_id, max_retries=3):
         """Загружает плейлист с повторными попытками при ошибках"""
         for attempt in range(max_retries):
+            if self._quota_blocked:
+                fallback_tracks, _ = self.track_cache.get_fallback_tracks(playlist_id)
+                return fallback_tracks
             try:
                 result = self._fetch_playlist_from_api(
                     playlist_id,
@@ -607,9 +781,13 @@ class SpotifyPlaylistReader:
                     return result
 
             except spotipy.exceptions.SpotifyException as e:
+                if self._is_quota_exceeded(e):
+                    self._quota_blocked = True
+                    fallback_tracks, _ = self.track_cache.get_fallback_tracks(playlist_id)
+                    return fallback_tracks
                 if e.http_status == 429:
-                    retry_after = min(2 ** attempt, 5)
-                    self._log(f"⏳ Rate limit (попытка {attempt + 1}/{max_retries}), ждем {retry_after}с...")
+                    retry_after = self._parse_retry_after(e, attempt)
+                    self._log(f"⏳ Rate limit (попытка {attempt + 1}/{max_retries}), ждем {retry_after:.1f}с...")
                     time.sleep(retry_after)
                     continue
                 elif e.http_status == 401:
@@ -652,7 +830,7 @@ class SpotifyPlaylistReader:
         for idx, playlist in enumerate(playlists, 1):
             playlist_id = playlist['id']
             playlist_name = playlist.get('name', 'Без названия')[:50]
-            track_count = playlist.get('tracks', {}).get('total', 0)
+            track_count = (playlist.get('items') or playlist.get('tracks') or {}).get('total', 0)
 
             if show_progress:
                 progress = f"[{idx:3}/{total}]"
@@ -662,10 +840,20 @@ class SpotifyPlaylistReader:
                     print(f"\r{progress} {playlist_name:50} (пустой)", end='', flush=True)
 
             try:
+                probe = {
+                    'name': playlist.get('name', ''),
+                    'description': playlist.get('description'),
+                    'snapshot_id': playlist.get('snapshot_id', ''),
+                    'total': track_count,
+                }
                 if skip_cache:
                     tracks = self._fetch_playlist_with_retry(playlist_id)
                 else:
-                    tracks = self.get_playlist_tracks(playlist_id, force_refresh=force_refresh)
+                    tracks = self.get_playlist_tracks(
+                        playlist_id,
+                        force_refresh=force_refresh,
+                        probe=probe,
+                    )
                     if not tracks:
                         tracks = self._fetch_playlist_with_retry(playlist_id)
 
@@ -719,7 +907,7 @@ class SpotifyPlaylistReader:
         }
 
         for playlist in playlists:
-            track_count = playlist.get('tracks', {}).get('total', 0)
+            track_count = (playlist.get('items') or playlist.get('tracks') or {}).get('total', 0)
             is_public = playlist.get('public', False)
             is_collaborative = playlist.get('collaborative', False)
 
@@ -783,7 +971,9 @@ class SpotifyPlaylistReader:
             stats['playlists'][pid] = {
                 'name': data.get('playlist_name', 'Без названия'),
                 'tracks': len(tracks),
+                'remote_total': data.get('remote_total', len(tracks)),
                 'cached_at': data.get('cached_at', 'неизвестно'),
+                'last_checked_at': data.get('last_checked_at', 'неизвестно'),
                 'is_valid': self.track_cache.is_entry_fresh(data),
                 'snapshot_id': data.get('snapshot_id', ''),
                 'cache_version': data.get('cache_version', self.cache_version),
@@ -888,6 +1078,7 @@ class SpotifyPlaylistReader:
             chunk = uris_to_remove[i:i + chunk_size]
             try:
                 resp = self.sp.playlist_remove_all_occurrences_of_items(playlist_id, chunk)
+                self.api_calls += 1
                 if isinstance(resp, dict) and resp.get('snapshot_id'):
                     new_snapshot_id = resp['snapshot_id']
                 removed_chunks.append(len(chunk))
@@ -917,15 +1108,11 @@ class SpotifyPlaylistReader:
         print("─" * 40)
 
         playlist_id = self._extract_playlist_id(playlist_url)
-        try:
-            playlist = self.sp.playlist(playlist_id)
-            self.api_calls += 1
-            print(f"📝 {playlist.get('name', 'Без названия')}")
-            print(f"👤 {playlist.get('owner', {}).get('display_name', 'Неизвестно')}")
-        except Exception:
-            pass
+        probe = self._fetch_remote_playlist_probe(playlist_id)
+        if probe:
+            print(f"📝 {probe.get('name') or 'Без названия'}")
 
-        tracks = self.get_playlist_tracks(playlist_url, force_refresh=False)
+        tracks = self.get_playlist_tracks(playlist_url, force_refresh=False, probe=probe)
         if not tracks:
             return {'success': False, 'error': 'Не удалось получить треки'}
 
@@ -979,12 +1166,13 @@ class SpotifyPlaylistReader:
         try:
             playlist = self.sp.playlist(playlist_id)
             self.api_calls += 1
+            items_block = playlist.get('items') or playlist.get('tracks') or {}
             return {
                 'id': playlist_id,
                 'name': playlist.get('name', 'Без названия'),
                 'owner': playlist.get('owner', {}).get('display_name', 'Неизвестно'),
                 'public': playlist.get('public', False),
-                'total_tracks': playlist.get('tracks', {}).get('total', 0),
+                'total_tracks': items_block.get('total', 0),
                 'snapshot_id': playlist.get('snapshot_id', ''),
             }
         except Exception:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Поиск и удаление дубликатов треков в плейлисте
-С системой бэкапов и единым кэшем (snapshot_id + мягкий fallback на чтение).
+С системой бэкапов и единым кэшем (snapshot_id + сверка total + мягкий fallback на чтение).
 """
 import sys
 import os
@@ -149,6 +149,7 @@ def replace_tracks_with_progress(reader, playlist_id, all_uris, unique_uris):
         pb = ProgressBar(len(all_uris), prefix=f'🗑️  Удаление ({total_chunks} чанков)', suffix='треков')
         for i in range(0, len(all_uris), CHUNK_SIZE):
             resp = reader.sp.playlist_remove_all_occurrences_of_items(playlist_id, all_uris[i:i + CHUNK_SIZE])
+            reader.api_calls += 1
             if isinstance(resp, dict) and resp.get('snapshot_id'):
                 new_snapshot_id = resp['snapshot_id']
             pb.update(min(i + CHUNK_SIZE, len(all_uris)))
@@ -163,6 +164,7 @@ def replace_tracks_with_progress(reader, playlist_id, all_uris, unique_uris):
         pb = ProgressBar(len(unique_uris), prefix=f'➕ Добавление ({total_chunks} чанков)', suffix='треков')
         for i in range(0, len(unique_uris), CHUNK_SIZE):
             resp = reader.sp.playlist_add_items(playlist_id, unique_uris[i:i + CHUNK_SIZE])
+            reader.api_calls += 1
             if isinstance(resp, dict) and resp.get('snapshot_id'):
                 new_snapshot_id = resp['snapshot_id']
             pb.update(min(i + CHUNK_SIZE, len(unique_uris)))
@@ -193,6 +195,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
     playlist_id = is_playlist_url(playlist_input)
     is_public = False
     playlist_name = 'Без названия'
+    probe = None
 
     if not playlist_id:
         print(f"\n🔍 Поиск плейлиста по названию: {playlist_input}")
@@ -205,7 +208,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
             for i, p in enumerate(found, 1):
                 name = p.get('name', 'Без названия')
                 owner = p.get('owner', {}).get('display_name', 'Неизвестно')
-                track_count = p.get('tracks', {}).get('total', 0)
+                track_count = (p.get('items') or p.get('tracks') or {}).get('total', 0)
                 print(f"  [{i}] {name} (владелец: {owner}, треков: {track_count})")
             choice = input("\n👉 Выберите номер плейлиста: ").strip()
             if not choice.isdigit() or int(choice) < 1 or int(choice) > len(found):
@@ -218,27 +221,29 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
         playlist_name = playlist.get('name', 'Без названия')
         is_public = playlist.get('public', False)
         current_description = playlist.get('description')
+        probe = {
+            'name': playlist_name,
+            'description': current_description,
+            'snapshot_id': playlist.get('snapshot_id', ''),
+            'total': (playlist.get('items') or playlist.get('tracks') or {}).get('total'),
+        }
         print(f"✅ Выбран плейлист: {playlist_name}")
     else:
         print(f"\n🔗 Используем ID плейлиста: {playlist_id}")
         entry = playlist_cache.load_playlist_entry(playlist_id)
         if entry:
             playlist_name = entry.get('playlist_name', playlist_name)
-        try:
-            playlist = reader.sp.playlist(playlist_id, fields='name,public,description')
-            reader.api_calls += 1
-            playlist_name = playlist.get('name', playlist_name)
-            is_public = playlist.get('public', False)
-            current_description = playlist.get('description')
+        probe = reader._fetch_remote_playlist_probe(playlist_id)
+        if probe:
+            playlist_name = probe.get('name') or playlist_name
+            current_description = probe.get('description')
             print(f"✅ Название плейлиста: {playlist_name}")
-        except Exception as e:
-            print(f"⚠️ Не удалось получить информацию: {e}")
 
     if original_tracks is None:
-        print("\n📥 Загрузка треков из плейлиста (с проверкой кэша и snapshot_id)...")
+        print("\n📥 Загрузка треков из плейлиста (с проверкой кэша, total и snapshot_id)...")
         spinner = Spinner("Загрузка треков...")
         spinner.start()
-        original_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False)
+        original_tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
         spinner.stop()
         if not original_tracks:
             print("❌ Не удалось загрузить треки")
@@ -305,6 +310,7 @@ def dedup_playlist(playlist_input, dry_run=True, unique_tracks=None,
             playlist_name=playlist_name,
             tracks=unique_tracks,
             snapshot_id=new_snapshot_id,
+            remote_total=len(unique_tracks),
             updated_after_removal=True,
         )
         playlist_cache.confirm_backup(playlist_id)
