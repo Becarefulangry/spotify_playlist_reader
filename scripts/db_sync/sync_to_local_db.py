@@ -24,7 +24,7 @@ elif FALLBACK_ENV_PATH.exists():
 
 LOG_FILE = PROJECT_ROOT / "cache" / "sync_to_local_db.log"
 LOCK_FILE = PROJECT_ROOT / "cache" / ".sync_to_local_db.lock"
-BATCH_SIZE = int(os.getenv("SUPABASE_SYNC_BATCH_SIZE", "51000"))
+BATCH_SIZE = int(os.getenv("SUPABASE_SYNC_BATCH_SIZE", "50000")) #значение параметра в первую очередь меняется в .env и тут тоже
 
 
 def get_supabase_config() -> dict:
