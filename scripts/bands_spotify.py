@@ -145,13 +145,13 @@ def find_album_on_spotify(sp, artist_name, album_name, include_singles=False):
     if preferred:
         return preferred[0], False
 
-    # 2) compilation без deluxe
-    compilations = [m for m in non_deluxe if m.get('album_type') == 'compilation']
-    if compilations:
-        return compilations[0], False
-
-    # 3) при include_singles=True — single без deluxe
+    # 2) при include_singles=True — compilation без deluxe
     if include_singles:
+        compilations = [m for m in non_deluxe if m.get('album_type') == 'compilation']
+        if compilations:
+            return compilations[0], False
+
+        # 3) при include_singles=True — single без deluxe
         singles = [m for m in non_deluxe if m.get('album_type') == 'single']
         if singles:
             return singles[0], False

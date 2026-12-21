@@ -224,7 +224,7 @@ def process_artist(reader, entry, cache=None):
             skip_reason = cached.get('skip_reason')
 
             if (ai_include_singles
-                    and skip_reason == 'сингл (album_type)'
+                    and skip_reason in ('сингл (album_type)', 'сборник (album_type)')
                     and (cached.get('total_tracks') or 0) >= 2):
                 del cache['albums'][make_cache_key(artist_name, album_name)]
                 result['cache_invalidated'] += 1
@@ -234,6 +234,18 @@ def process_artist(reader, entry, cache=None):
                 ))
                 cached = None
                 skip_reason = None
+            elif (not ai_include_singles
+                    and not skip_reason
+                    and cached.get('album_type') == 'compilation'):
+                del cache['albums'][make_cache_key(artist_name, album_name)]
+                result['cache_invalidated'] += 1
+                print(cc.c_dim(
+                    f"      🔄 [cache-invalidate] {artist_name} «{album_name}»: "
+                    f"сборник при include_singles=False"
+                ))
+                cached = None
+                skip_reason = None
+
 
             if cached:
                 if skip_reason == 'no_spotify_match':

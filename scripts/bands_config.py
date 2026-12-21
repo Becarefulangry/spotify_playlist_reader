@@ -411,8 +411,11 @@ def is_low_priority_album(uris, names, album_type=None, album_name=None,
     """
     if force_include:
         return False, ''
-    if album_type == 'single' and not include_singles:
-        return True, 'сингл (album_type)'
+    if not include_singles:
+        if album_type == 'single':
+            return True, 'сингл (album_type)'
+        if album_type == 'compilation':
+            return True, 'сборник (album_type)'
     if album_name and _LIVE_HINT.search(album_name):
         return True, 'live-альбом'
     if album_name and _SOUNDTRACK_HINT.search(album_name):
