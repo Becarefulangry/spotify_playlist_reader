@@ -1,7 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Bands you should listen to — v2.7.0 (2026-12-20)
+Bands you should listen to — v2.7.2 (2026-12-22)
+
+= Что нового в v2.7.2 =
+
+  - Явное отключение auto-retry urllib3 на reader.sp сразу после
+    инициализации SpotifyPlaylistReader.
+  - Кэш каталога artist_albums_cache.json (catalog_hits / catalog_fetches /
+    search_fallbacks) для сокращения /v1/search.
+
+= Что нового в v2.7.1 =
+
+  - Флаг --max-searches (default DEFAULT_MAX_SEARCHES, 0 = без лимита)
+    для ограничения некэшированных /v1/search за запуск.
+  - Флаг --cache-only и автопереход в cache-only при активном 429
+    cooldown (spotify_cooldown.json).
+  - Счётчики prefilter_skipped, search_budget_skipped и cooldown_skipped
+    в логе и last_run.json.
 
 = Что нового в v2.7.0 =
 
@@ -22,23 +38,6 @@ Bands you should listen to — v2.7.0 (2026-12-20)
   - В bands_reminder.py остались: main(), save_last_run, _entry_label,
     _print_matched.
   Логика 1:1 с v2.5.1. Только перенос.
-
-= v2.5.1 (2026-11-29) =
-
-  Схлопывание версий одного альбома по normalize(album), MAX(last_play)
-  в группе. Фикс «David Bowie Never Let Me Down (2013 + 2018 remaster)».
-
-= v2.5.0 (2026-11-28) =
-
-  bundle = 1 слот. process_artist bundle-aware: собирает кандидатов
-  со всех артистов бандла (parent + enabled linked), сортирует по
-  last_play ASC, идёт до первого matched.
-
-= v2.4.0 (2026-11-28) =
-
-  bundle group + solo (linked), url→id, --normalize-json расширен.
-
-= v2.3.2, v2.3.1, v2.3.0, v2.2.1, v2.2.0 = — см. саммари v3.17.
 """
 
 import os
@@ -55,7 +54,7 @@ from utils import console_colors as cc
 
 from bands_config import (
     BANDS_JSON, CACHE_DIR, LAST_RUN_JSON, ALBUM_LOOKUP_JSON,
-    PLAYLIST_ID_DEFAULT, CHUNK_SIZE, DEFAULT_MAX_ARTISTS,
+    PLAYLIST_ID_DEFAULT, CHUNK_SIZE, DEFAULT_MAX_ARTISTS, DEFAULT_MAX_SEARCHES,
     get_artist_group, get_artist_priority, get_artist_include_singles,
     get_artist_id, get_artist_linked,
     migrate_urls_to_ids,
@@ -65,11 +64,13 @@ from bands_config import (
 )
 from bands_cache import (
     load_cache, save_cache, clear_cache_file,
+    load_artist_albums_cache, save_artist_albums_cache,
 )
 from bands_spotify import (
     _reset_api_counter, get_session_api_calls, _format_api_line,
     _call_with_429_retry, get_playlist_track_uris,
-    update_playlist_description,
+    update_playlist_description, get_spotify_cooldown,
+    ensure_no_urllib3_retry,
 )
 from bands_dialogs import (
     build_args_interactive, print_groups, print_priorities,
@@ -156,12 +157,13 @@ def _print_upload_preview(run_payload, all_uris):
                 from_mark = f" от {m['db_artist']}"
             print(f"   {r['artist_name']:30}{bundle_mark} → «{m['db_album']}»  "
                   f"({r['track_count']} треков){deluxe_mark}{manual_mark}{from_mark}")
-    print(f"   ─────────────────────────────────────────────────")
+    print("   ─────────────────────────────────────────────────")
     print(cc.c_bold(f"   Итого: {len(all_uris)} треков"))
     print("─" * 60)
 
 
-def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache):
+def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache,
+                         albums_cache=None):
     """
     v2.7.0: выбор действия с плейлистом ([1] Дополнить / [2] Заменить / [3] Отменить),
     заливка чанками и обновление компактного описания (≤ 300 знаков).
@@ -179,7 +181,6 @@ def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache):
         action_key = None
 
         if action == '1':
-            # Режим «Дополнить»: подтягиваем текущие URI и дедуплицируем
             action_key = 'append'
             existing_uris = get_playlist_track_uris(reader.sp, playlist_id, reader=reader)
             print(cc.c_dim(f"📥 В плейлисте уже {len(existing_uris)} треков"))
@@ -241,7 +242,6 @@ def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache):
             print(_format_api_line(prefix=""))
 
         elif action == '2':
-            # Режим «Заменить содержимое»
             action_key = 'replace'
             run_payload['playlist_action'] = 'replace'
 
@@ -281,6 +281,8 @@ def _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache):
         save_last_run(run_payload)
         if cache is not None:
             save_cache(cache)
+        if albums_cache is not None:
+            save_artist_albums_cache(albums_cache)
 
 
 def main():
@@ -288,7 +290,7 @@ def main():
         cc.disable()
 
     parser = argparse.ArgumentParser(
-        description='Bands you should listen to (v2.7.0)',
+        description='Bands you should listen to (v2.7.2)',
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument('--dry-run', action='store_true',
@@ -300,6 +302,11 @@ def main():
     parser.add_argument('--max-artists', type=int, default=DEFAULT_MAX_ARTISTS,
                         help=f'Лимит артистов за прогон (0 = без лимита, '
                              f'default {DEFAULT_MAX_ARTISTS}). bundle = 1 слот')
+    parser.add_argument('--max-searches', type=int, default=DEFAULT_MAX_SEARCHES,
+                        help=f'Лимит некэшированных /v1/search за запуск (0 = без лимита, '
+                             f'default {DEFAULT_MAX_SEARCHES})')
+    parser.add_argument('--cache-only', action='store_true',
+                        help='Не делать сетевые /v1/search, работать только по кэшу')
     parser.add_argument('--list-groups', action='store_true',
                         help='Показать доступные группы и выйти')
     parser.add_argument('--list-priorities', action='store_true',
@@ -320,7 +327,6 @@ def main():
     with open(BANDS_JSON, 'r', encoding='utf-8') as f:
         cfg = json.load(f)
 
-    # v2.7.0: проверка дублей artist_id (root-root и внутри одного linked)
     duplicates = find_duplicate_artist_ids(cfg)
     if duplicates and ask_remove_duplicates(duplicates):
         n_removed = remove_duplicate_artist_ids(cfg, duplicates)
@@ -340,6 +346,10 @@ def main():
         if args is None:
             print(cc.c_error("❌ Отменено"))
             return
+        if not hasattr(args, 'max_searches'):
+            args.max_searches = DEFAULT_MAX_SEARCHES
+        if not hasattr(args, 'cache_only'):
+            args.cache_only = False
     else:
         if len(_effective_argv) <= 1 and not sys.stdin.isatty():
             print(cc.c_warn(
@@ -372,6 +382,16 @@ def main():
     groups = parse_csv_groups(args.group)
     priorities = parse_csv_priorities(args.priority)
     max_artists = args.max_artists if args.max_artists is None else max(args.max_artists, 0)
+    max_searches = max(getattr(args, 'max_searches', DEFAULT_MAX_SEARCHES) or 0, 0)
+    cache_only = bool(getattr(args, 'cache_only', False))
+
+    cd = get_spotify_cooldown()
+    if cd is not None:
+        cache_only = True
+        print(cc.c_warn(
+            f"🛑 Активен Spotify 429 cooldown до {cd['retry_until']} "
+            f"(осталось ~{cd['remaining_sec']}s) — принудительный CACHE-ONLY"
+        ))
 
     filtered, total_enabled, truncated = filter_artists(
         all_artists, groups=groups, priorities=priorities,
@@ -407,7 +427,13 @@ def main():
         print(cc.c_dim(f"   ↳ bundle: {n_bundles} слотов с {n_linked_total} linked "
                        f"(один matched на бандл)"))
     print(f"🎯 Плейлист: {playlist_id}")
-    print(f"🚦 Режим: {'DRY-RUN' if args.dry_run else 'LIVE (дополнение/замена)'}")
+    mode_label = 'DRY-RUN' if args.dry_run else 'LIVE (дополнение/замена)'
+    if cache_only:
+        mode_label += ' [CACHE-ONLY]'
+    print(f"🚦 Режим: {mode_label}")
+    if not cache_only:
+        budget_label = 'без лимита' if max_searches == 0 else str(max_searches)
+        print(cc.c_dim(f"   🔎 Бюджет /v1/search: {budget_label}"))
 
     singles_artists = [a for a in to_process if get_artist_include_singles(a)]
     if singles_artists:
@@ -416,6 +442,7 @@ def main():
         print(f"   💿 include_singles=True у (parent): {names}")
 
     cache = load_cache(no_cache=args.no_cache)
+    albums_cache = load_artist_albums_cache(no_cache=args.no_cache)
     if cache is None:
         print("📦 Кэш: отключён (--no-cache)")
     elif cache.get('albums'):
@@ -436,13 +463,15 @@ def main():
         except Exception as e:
             print(cc.c_warn(f"📊 API до запуска: счётчик недоступен ({e})"))
 
-
     reader = SpotifyPlaylistReader(quiet=True)
+    ensure_no_urllib3_retry(reader)
 
     run_payload = {
         'run_at': datetime.now().isoformat(timespec='seconds'),
         'playlist_id': playlist_id,
         'dry_run': args.dry_run,
+        'cache_only': cache_only,
+        'max_searches': max_searches,
         'playlist_action': 'dry-run' if args.dry_run else None,
         'cache_enabled': cache is not None,
         'filters': {
@@ -461,6 +490,12 @@ def main():
         'added_tracks': 0,
         'skipped_existing': 0,
         'total_skipped_low_priority': 0,
+        'total_prefilter_skipped': 0,
+        'total_search_budget_skipped': 0,
+        'total_cooldown_skipped': 0,
+        'total_catalog_hits': 0,
+        'total_catalog_fetches': 0,
+        'total_search_fallbacks': 0,
         'total_manual_singles_decided': 0,
         'total_cache_invalidated': 0,
         'playlist_description_updated': False,
@@ -468,9 +503,17 @@ def main():
     }
     save_last_run(run_payload)
 
+    search_budget = None if max_searches == 0 else {'remaining': max_searches}
+
     all_uris = []
     names_to_save = {}
     total_skipped = 0
+    prefilter_skipped_total = 0
+    search_budget_skipped_total = 0
+    cooldown_skipped_total = 0
+    catalog_hits_total = 0
+    catalog_fetches_total = 0
+    search_fallbacks_total = 0
     cache_hits_total = 0
     cache_misses_total = 0
     cache_invalidated_total = 0
@@ -483,9 +526,20 @@ def main():
         print(cc.c_artist(f"[{idx}/{len(to_process)}] {prio_mark}{singles_mark} "
                           f"{_entry_label(entry)}"))
 
-        result = process_artist(reader, entry, cache)
+        result = process_artist(
+            reader, entry, cache,
+            search_budget=search_budget,
+            cache_only=cache_only,
+            albums_cache=albums_cache,
+        )
         run_payload['artists'].append(result)
         total_skipped += len(result['skipped_low_priority'])
+        prefilter_skipped_total += result.get('prefilter_skipped', 0)
+        search_budget_skipped_total += result.get('search_budget_skipped', 0)
+        cooldown_skipped_total += result.get('cooldown_skipped', 0)
+        catalog_hits_total += result.get('catalog_hits', 0)
+        catalog_fetches_total += result.get('catalog_fetches', 0)
+        search_fallbacks_total += result.get('search_fallbacks', 0)
         cache_hits_total += result.get('cache_hits', 0)
         cache_misses_total += result.get('cache_misses', 0)
         cache_invalidated_total += result.get('cache_invalidated', 0)
@@ -518,6 +572,8 @@ def main():
         save_last_run(run_payload)
         if cache is not None:
             save_cache(cache)
+        if albums_cache is not None:
+            save_artist_albums_cache(albums_cache)
 
     if names_to_save:
         n_updated = _apply_names(cfg, names_to_save)
@@ -533,6 +589,18 @@ def main():
         f"| пропущено (сингл/live/саундтрек/демо/ремикс): {total_skipped} "
         f"| API за сессию: {get_session_api_calls()}"
     ))
+    if prefilter_skipped_total or search_budget_skipped_total or cooldown_skipped_total:
+        print(cc.c_dim(
+            f"   🛡️  prefilter: {prefilter_skipped_total} "
+            f"| search-budget skip: {search_budget_skipped_total} "
+            f"| cooldown skip: {cooldown_skipped_total}"
+        ))
+    if catalog_hits_total or catalog_fetches_total or search_fallbacks_total:
+        print(cc.c_dim(
+            f"   🗂  catalog hit: {catalog_hits_total} "
+            f"| catalog fetch: {catalog_fetches_total} "
+            f"| search fallback: {search_fallbacks_total}"
+        ))
     if n_bundles:
         print(f"   ↳ bundle: {n_bundles} слотов с {n_linked_total} linked")
     if deluxe_fallback_count:
@@ -548,6 +616,12 @@ def main():
             f"(кандидатов) | записей в файле: {len(cache['albums'])}"
         ))
     run_payload['total_skipped_low_priority'] = total_skipped
+    run_payload['total_prefilter_skipped'] = prefilter_skipped_total
+    run_payload['total_search_budget_skipped'] = search_budget_skipped_total
+    run_payload['total_cooldown_skipped'] = cooldown_skipped_total
+    run_payload['total_catalog_hits'] = catalog_hits_total
+    run_payload['total_catalog_fetches'] = catalog_fetches_total
+    run_payload['total_search_fallbacks'] = search_fallbacks_total
     run_payload['cache_hits'] = cache_hits_total
     run_payload['cache_misses'] = cache_misses_total
     run_payload['cache_entries'] = len(cache['albums']) if cache else 0
@@ -555,7 +629,6 @@ def main():
     run_payload['total_cache_invalidated'] = cache_invalidated_total
     run_payload['total_manual_singles_decided'] = manual_singles_total
 
-    # Всегда сохраняем итоговые счётчики (в том числе в DRY-RUN)
     save_last_run(run_payload)
 
     if not all_uris:
@@ -570,10 +643,16 @@ def main():
                 f"\nВсё же добавить эти {len(all_uris)} треков в плейлист? (y/n): "
             ).strip().lower()
             if proceed in ('y', 'yes'):
-                _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache)
+                _apply_playlist_action(
+                    reader, playlist_id, all_uris, run_payload, cache,
+                    albums_cache=albums_cache,
+                )
         return
 
-    _apply_playlist_action(reader, playlist_id, all_uris, run_payload, cache)
+    _apply_playlist_action(
+        reader, playlist_id, all_uris, run_payload, cache,
+        albums_cache=albums_cache,
+    )
 
 
 if __name__ == '__main__':

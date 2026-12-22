@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-bands_cache.py — кэш album_lookup.json для bands_reminder.
+bands_cache.py — кэш album_lookup.json и artist_albums_cache.json для bands_reminder.
 
 Вынесено из bands_reminder.py v2.1.1 при рефакторинге (сессия 16, шаг 3).
-Логика НЕ менялась — только перенос.
+Логика album_lookup НЕ менялась — только дополнено кэшированием каталога
+artist_albums (v1.1) для снижения нагрузки на /v1/search.
 
 Зависимости:
   - stdlib: json, datetime
@@ -13,19 +14,25 @@ bands_cache.py — кэш album_lookup.json для bands_reminder.
     CACHE_TTL_DAYS, normalize
 
 Экспортирует:
-  - load_cache(no_cache=False)      -> dict | None
-  - save_cache(cache)                -> None (атомарная запись)
-  - clear_cache_file()               -> None
-  - make_cache_key(artist, album)    -> str
-  - cache_lookup(cache, a, al)       -> entry | None (просроченные удаляет)
-  - cache_store_skip(...)            -> None
-  - cache_store_no_match(cache, a, al) -> None
-  - cache_store_match(...)           -> None
+  - load_cache(no_cache=False)                  -> dict | None
+  - save_cache(cache)                            -> None (атомарная запись)
+  - clear_cache_file()                           -> None
+  - make_cache_key(artist, album)                -> str
+  - cache_lookup(cache, a, al)                   -> entry | None (просроченные удаляет)
+  - cache_store_skip(...)                        -> None
+  - cache_store_no_match(cache, a, al)           -> None
+  - cache_store_match(...)                       -> None
+  - load_artist_albums_cache(no_cache=False)     -> dict | None
+  - save_artist_albums_cache(cache)              -> None (атомарная запись)
+  - clear_artist_albums_cache()                  -> None
+  - get_cached_artist_albums(cache, artist_id)   -> list[dict] | None
+  - store_artist_albums_cache(cache, artist_id, albums) -> None
 
 Приватные:
   - _now_iso()
   - _empty_cache()
-  - cache_is_expired(entry)
+  - _empty_artist_albums_cache()
+  - cache_is_expired(entry, ttl_days=CACHE_TTL_DAYS)
 """
 
 import json
@@ -38,6 +45,9 @@ from bands_config import (
     normalize,
 )
 
+ARTIST_ALBUMS_CACHE_JSON = CACHE_DIR / 'artist_albums_cache.json'
+ARTIST_ALBUMS_CACHE_TTL_DAYS = 14
+
 
 def _now_iso():
     return datetime.now().isoformat(timespec='seconds')
@@ -48,6 +58,14 @@ def _empty_cache():
         'version': CACHE_VERSION,
         'updated_at': _now_iso(),
         'albums': {},
+    }
+
+
+def _empty_artist_albums_cache():
+    return {
+        'version': CACHE_VERSION,
+        'updated_at': _now_iso(),
+        'artists': {},
     }
 
 
@@ -99,7 +117,7 @@ def make_cache_key(artist_name, album_name):
     return f"{normalize(artist_name)}||{normalize(album_name)}"
 
 
-def cache_is_expired(entry):
+def cache_is_expired(entry, ttl_days=CACHE_TTL_DAYS):
     checked = entry.get('checked_at')
     if not checked:
         return True
@@ -107,7 +125,7 @@ def cache_is_expired(entry):
         dt = datetime.fromisoformat(checked)
     except ValueError:
         return True
-    return (datetime.now() - dt).days > CACHE_TTL_DAYS
+    return (datetime.now() - dt).days > ttl_days
 
 
 def cache_lookup(cache, artist_name, album_name):
@@ -167,4 +185,86 @@ def cache_store_match(cache, artist_name, album_name, sp_album, deluxe_fallback=
         'skip_reason': None,
         'deluxe_fallback': deluxe_fallback,
         'checked_at': _now_iso(),
+    }
+
+
+# ---------- кэш каталога artist_albums ----------
+
+def load_artist_albums_cache(no_cache=False):
+    """Возвращает dict кэша каталога артистов или None (если --no-cache)."""
+    if no_cache:
+        return None
+    if not ARTIST_ALBUMS_CACHE_JSON.exists():
+        return _empty_artist_albums_cache()
+    try:
+        with open(ARTIST_ALBUMS_CACHE_JSON, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError) as e:
+        print(cc.c_warn(f"⚠️  Кэш artist_albums повреждён ({e}) — создаю новый"))
+        return _empty_artist_albums_cache()
+    if data.get('version') != CACHE_VERSION:
+        return _empty_artist_albums_cache()
+    data.setdefault('artists', {})
+    return data
+
+
+def save_artist_albums_cache(cache):
+    """Атомарная запись кэша каталога артистов."""
+    if cache is None:
+        return
+    cache['updated_at'] = _now_iso()
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = ARTIST_ALBUMS_CACHE_JSON.with_suffix('.json.tmp')
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(cache, f, ensure_ascii=False, indent=2)
+    tmp.replace(ARTIST_ALBUMS_CACHE_JSON)
+
+
+def clear_artist_albums_cache():
+    if ARTIST_ALBUMS_CACHE_JSON.exists():
+        try:
+            ARTIST_ALBUMS_CACHE_JSON.unlink()
+            print(f"🧹 Кэш artist_albums очищен: {ARTIST_ALBUMS_CACHE_JSON}")
+        except OSError as e:
+            print(cc.c_error(f"❌ Не удалось удалить кэш artist_albums: {e}"))
+
+
+def get_cached_artist_albums(cache, artist_id):
+    """Возвращает список альбомов артиста из кэша или None при промахе/TTL."""
+    if cache is None or not artist_id:
+        return None
+    entry = cache.get('artists', {}).get(artist_id)
+    if not entry:
+        return None
+    if cache_is_expired(entry, ttl_days=ARTIST_ALBUMS_CACHE_TTL_DAYS):
+        del cache['artists'][artist_id]
+        return None
+    albums = entry.get('albums')
+    return albums if isinstance(albums, list) else None
+
+
+def store_artist_albums_cache(cache, artist_id, albums):
+    """Сохраняет компактный список альбомов артиста в кэш."""
+    if cache is None or not artist_id:
+        return
+    compact = []
+    for a in (albums or []):
+        if not isinstance(a, dict) or not a.get('id'):
+            continue
+        compact.append({
+            'id': a.get('id'),
+            'name': a.get('name') or '',
+            'album_type': a.get('album_type') or 'album',
+            'album_group': a.get('album_group') or a.get('album_type') or 'album',
+            'release_date': a.get('release_date'),
+            'total_tracks': a.get('total_tracks') or 0,
+            'artists': [
+                {'name': ar.get('name')}
+                for ar in (a.get('artists') or [])
+                if isinstance(ar, dict)
+            ],
+        })
+    cache.setdefault('artists', {})[artist_id] = {
+        'checked_at': _now_iso(),
+        'albums': compact,
     }

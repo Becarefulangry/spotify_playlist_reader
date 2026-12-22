@@ -3,6 +3,12 @@
 """
 bands_flow.py — обработка одного слота bands_reminder.
 
+v1.3: поиск через кэшируемый каталог artist_albums (albums_cache) с
+  fallback на /v1/search при отсутствии совпадения.
+
+v1.2: предфильтр мусора до /v1/search, бюджет search на запуск и cache-only
+  режим при активном 429 cooldown.
+
 v1.1 (сессия 26): matched получает db_release_year (int|None).
   Данные из SQL (release_year), пока только для отображения.
   _collapse_album_versions НЕ использует release_year — обоснование
@@ -26,7 +32,7 @@ from utils.artist_utils import get_artist
 from utils import console_colors as cc
 
 from bands_config import (
-    is_low_priority_album,
+    is_low_priority_album, is_pre_search_junk_album,
     get_artist_group, get_artist_priority, get_artist_include_singles,
     get_artist_id, get_artist_linked, resolve_include_singles,
     normalize,
@@ -35,9 +41,12 @@ from bands_db import query_db_for_artist
 from bands_cache import (
     make_cache_key,
     cache_lookup, cache_store_skip, cache_store_no_match, cache_store_match,
+    get_cached_artist_albums,
 )
 from bands_spotify import (
-    _api_tick, find_album_on_spotify, get_track_info,
+    _api_tick, ensure_no_urllib3_retry,
+    find_album_on_spotify, find_album_via_artist_albums, get_track_info,
+    get_spotify_cooldown,
 )
 from bands_dialogs import ask_single_decision
 
@@ -55,6 +64,7 @@ def _collect_bundle_artists(reader, entry, result):
 
     if not parent_name:
         try:
+            ensure_no_urllib3_retry(reader)
             _api_tick()
             info = get_artist(reader, parent_id)
             parent_name = (info or {}).get('name') or ''
@@ -82,6 +92,7 @@ def _collect_bundle_artists(reader, entry, result):
         solo_name = solo.get('name') or ''
         if not solo_name:
             try:
+                ensure_no_urllib3_retry(reader)
                 _api_tick()
                 info = get_artist(reader, solo_id)
                 solo_name = (info or {}).get('name') or ''
@@ -139,15 +150,12 @@ def _collapse_album_versions(all_candidates):
     return collapsed
 
 
-def process_artist(reader, entry, cache=None):
+def process_artist(reader, entry, cache=None, search_budget=None,
+                   cache_only=False, albums_cache=None):
     """
-    v2.5.1 + v1.1: bundle-aware + схлопывание версий одного альбома.
+    v2.5.1 + v1.1 + v1.2 + v1.3: bundle-aware + схлопывание версий одного альбома
+    + предфильтр мусора + artist_albums кэш + fallback на /v1/search.
     matched получает db_release_year (int|None) — из SQL, для отображения.
-
-    Если в entry есть enabled linked — обрабатывает parent + linked как ОДНУ
-    единицу ротации: собирает кандидатов со всех артистов, схлопывает версии
-    одного альбома (MAX last_play), сортирует по last_play ASC, идёт до
-    первого matched.
     """
     linked = get_artist_linked(entry)
 
@@ -166,6 +174,12 @@ def process_artist(reader, entry, cache=None):
         'db_candidates': [],
         'tried_albums': [],
         'skipped_low_priority': [],
+        'prefilter_skipped': 0,
+        'search_budget_skipped': 0,
+        'cooldown_skipped': 0,
+        'catalog_hits': 0,
+        'catalog_fetches': 0,
+        'search_fallbacks': 0,
         'matched': None,
         'track_uris': [],
         'track_count': 0,
@@ -180,6 +194,8 @@ def process_artist(reader, entry, cache=None):
         result['status'] = 'bad_url'
         return result
 
+    ensure_no_urllib3_retry(reader)
+
     # 1) Артисты бандла (parent + enabled linked)
     bundle_artists, parent_name = _collect_bundle_artists(reader, entry, result)
     if bundle_artists is None:
@@ -191,7 +207,7 @@ def process_artist(reader, entry, cache=None):
     for ai in bundle_artists:
         try:
             cands = query_db_for_artist(ai['name'])
-        except Exception as e:
+        except Exception:
             any_db_error = True
             continue
         for c in cands:
@@ -212,6 +228,7 @@ def process_artist(reader, entry, cache=None):
     # 5) Идём по кандидатам до первого matched
     for ai, cand in all_candidates:
         artist_name = ai['name']
+        artist_id = ai['id']
         ai_include_singles = ai['include_singles']
 
         album_name = cand['album']
@@ -245,7 +262,6 @@ def process_artist(reader, entry, cache=None):
                 ))
                 cached = None
                 skip_reason = None
-
 
             if cached:
                 if skip_reason == 'no_spotify_match':
@@ -281,7 +297,7 @@ def process_artist(reader, entry, cache=None):
 
                     result['status'] = 'matched'
                     result['matched_artist'] = artist_name
-                    result['matched_artist_id'] = ai['id']
+                    result['matched_artist_id'] = artist_id
                     if ai['is_linked']:
                         result['linked_to'] = parent_name
                     result['matched'] = {
@@ -313,14 +329,68 @@ def process_artist(reader, entry, cache=None):
 
                 del cache['albums'][make_cache_key(artist_name, album_name)]
 
-        # --- 2) Свежий поиск ---
-        result['cache_misses'] += 1
-        sp_album, deluxe_fallback = find_album_on_spotify(
-            reader.sp, artist_name, album_name,
-            include_singles=ai_include_singles,
+        # --- 1.5) Предфильтр мусора до обращения к API ---
+        is_junk, junk_reason = is_pre_search_junk_album(
+            album_name, include_singles=ai_include_singles,
         )
+        if is_junk:
+            result['prefilter_skipped'] += 1
+            result['skipped_low_priority'].append({
+                'db_album': album_name,
+                'artist': artist_name,
+                'spotify_album': None,
+                'track_count': 0,
+                'reason': junk_reason,
+                'cached': False,
+            })
+            print(cc.c_dim(
+                f"      🧹 [prefilter] {artist_name} «{album_name}» — {junk_reason}"
+            ))
+            continue
+
+        # --- 1.6) Cooldown / cache_only ---
+        active_cd = get_spotify_cooldown()
+        if cache_only or active_cd is not None:
+            if active_cd is not None:
+                result['cooldown_skipped'] += 1
+            else:
+                result['search_budget_skipped'] += 1
+            continue
+
+        # --- 2) Каталог artist_albums (кэш + 1 запрос вместо пачки /v1/search) ---
+        had_catalog_cache = get_cached_artist_albums(albums_cache, artist_id) is not None
+        sp_album, deluxe_fallback, catalog_hit = find_album_via_artist_albums(
+            reader, artist_id, artist_name, album_name,
+            include_singles=ai_include_singles,
+            albums_cache=albums_cache,
+            cache_only=False,
+            allow_fetch=True,
+        )
+        if catalog_hit:
+            if had_catalog_cache:
+                result['catalog_hits'] += 1
+            else:
+                result['catalog_fetches'] += 1
+
+        # --- 2.5) Fallback на /v1/search под бюджетом ---
+        if not sp_album and get_spotify_cooldown() is None:
+            if search_budget is not None:
+                rem = search_budget.get('remaining', 0)
+                if rem <= 0:
+                    result['search_budget_skipped'] += 1
+                    continue
+                search_budget['remaining'] = rem - 1
+            result['cache_misses'] += 1
+            result['search_fallbacks'] += 1
+            sp_album, deluxe_fallback = find_album_on_spotify(
+                reader.sp, artist_name, album_name,
+                include_singles=ai_include_singles,
+                cache_only=False,
+            )
+
         if not sp_album:
-            cache_store_no_match(cache, artist_name, album_name)
+            if get_spotify_cooldown() is None:
+                cache_store_no_match(cache, artist_name, album_name)
             print(cc.c_warn(
                 f"      🔍 [no_match] {artist_name} «{album_name}» — не найден в Spotify"
             ))
@@ -428,7 +498,7 @@ def process_artist(reader, entry, cache=None):
 
         result['status'] = 'matched'
         result['matched_artist'] = artist_name
-        result['matched_artist_id'] = ai['id']
+        result['matched_artist_id'] = artist_id
         if ai['is_linked']:
             result['linked_to'] = parent_name
         result['matched'] = {

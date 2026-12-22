@@ -3,6 +3,17 @@
 """
 bands_spotify.py — Spotify-обёртки и счётчик API для bands_reminder.
 
+v2.6.0:
+  - Локальный матчинг по кэшируемому каталогу artist_albums
+    (find_album_via_artist_albums) перед fallback на /v1/search.
+  - Надёжное распознавание SpotifyException.http_status == 429 и
+    поддержка отключения urllib3 auto-retry на reader.sp.
+
+v2.5.0:
+  - Persistent cooldown для 429 (spotify_cooldown.json), чтобы не продлевать
+    длинные баны повторными запусками.
+  - Флаг cache_only в find_album_on_spotify.
+
 v2.4.0:
   - get_playlist_track_uris: получение всех URI плейлиста с пагинацией
     (для режима «Дополнить» с дедупликацией).
@@ -19,14 +30,19 @@ v2.3.0 (сессия 19): поддержка include_singles в find_album_on_sp
   При include_singles=False поведение 1:1 с v2.2.1.
 """
 
+import json
 import re
 import time
 from datetime import datetime
 
-from utils.artist_utils import get_album_tracks
+from utils.artist_utils import (
+    get_album_tracks, get_artist_albums, disable_auto_retry,
+    RateLimitError, GeoBlockError,
+)
 from utils import console_colors as cc
 
 from bands_config import (
+    CACHE_DIR, SPOTIFY_COOLDOWN_JSON,
     RETRY_MAX_ATTEMPTS, RETRY_MAX_WAIT, RETRY_FALLBACK,
     DESCRIPTION_MAX_LEN,
     album_matches, _DELUXE_HINT,
@@ -40,6 +56,19 @@ except ImportError:
 RETRY_FAST_FAIL_THRESHOLD = 300
 
 _session_api_calls = 0
+_retry_disabled_sessions = set()
+
+
+def ensure_no_urllib3_retry(reader):
+    """Идемпотентно отключает auto-retry urllib3 на reader.sp."""
+    sp = getattr(reader, 'sp', None)
+    if sp is None:
+        return
+    sid = id(sp)
+    if sid in _retry_disabled_sessions:
+        return
+    disable_auto_retry(reader)
+    _retry_disabled_sessions.add(sid)
 
 
 def _api_tick(n=1):
@@ -69,7 +98,56 @@ def _format_api_line(prefix="   "):
     return cc.c_api(prefix + " ".join(parts))
 
 
+def get_spotify_cooldown():
+    """
+    Возвращает dict с активным cooldown или None, если окно истекло/отсутствует.
+    """
+    if not SPOTIFY_COOLDOWN_JSON.exists():
+        return None
+    try:
+        data = json.loads(SPOTIFY_COOLDOWN_JSON.read_text(encoding='utf-8'))
+        until_ts = float(data.get('retry_until_ts') or 0)
+        now_ts = time.time()
+        if until_ts <= now_ts:
+            return None
+        data['remaining_sec'] = int(until_ts - now_ts)
+        return data
+    except Exception:
+        return None
+
+
+def set_spotify_cooldown(retry_after_sec, context='API'):
+    """Сохраняет cooldown до now + retry_after_sec."""
+    sec = max(int(retry_after_sec or 0), 1)
+    now_ts = time.time()
+    until_ts = now_ts + sec
+    payload = {
+        'context': context,
+        'retry_after_sec': sec,
+        'set_at': datetime.fromtimestamp(now_ts).isoformat(timespec='seconds'),
+        'retry_until': datetime.fromtimestamp(until_ts).isoformat(timespec='seconds'),
+        'retry_until_ts': until_ts,
+    }
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    SPOTIFY_COOLDOWN_JSON.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding='utf-8',
+    )
+    return payload
+
+
+def clear_spotify_cooldown():
+    """Удаляет файл cooldown, если он существует."""
+    try:
+        if SPOTIFY_COOLDOWN_JSON.exists():
+            SPOTIFY_COOLDOWN_JSON.unlink()
+    except Exception:
+        pass
+
+
 def _extract_retry_after(e):
+    if isinstance(e, RateLimitError):
+        return getattr(e, 'retry_after', None)
     headers = getattr(e, 'headers', None)
     if headers:
         ra = headers.get('Retry-After') or headers.get('retry-after')
@@ -84,25 +162,38 @@ def _extract_retry_after(e):
     return None
 
 
+def _is_429_error(e):
+    if isinstance(e, RateLimitError):
+        return True
+    if getattr(e, 'http_status', None) == 429:
+        return True
+    return '429' in str(e)
+
+
 def _call_with_429_retry(func, *args, max_attempts=RETRY_MAX_ATTEMPTS,
                          context='API', **kwargs):
     for attempt in range(1, max_attempts + 1):
         _api_tick()
         try:
-            return func(*args, **kwargs)
+            res = func(*args, **kwargs)
+            if attempt == 1:
+                clear_spotify_cooldown()
+            return res
         except Exception as e:
-            if '429' not in str(e):
-                raise
-            if attempt == max_attempts:
-                print(cc.c_warn(
-                    f"      ⚠️  {context}: 429 после {max_attempts} попыток — сдаёмся"
-                ))
+            if not _is_429_error(e):
                 raise
             retry_after = _extract_retry_after(e)
             if retry_after is not None and retry_after > RETRY_FAST_FAIL_THRESHOLD:
+                cd = set_spotify_cooldown(retry_after, context=context)
                 print(cc.c_warn(
                     f"      🛑 {context}: 429 Retry-After={retry_after}s "
-                    f"(> {RETRY_FAST_FAIL_THRESHOLD}) — fast-fail, не ждём"
+                    f"(> {RETRY_FAST_FAIL_THRESHOLD}) — fast-fail, cooldown до {cd['retry_until']}"
+                ))
+                raise
+            if attempt == max_attempts:
+                set_spotify_cooldown(retry_after or RETRY_MAX_WAIT, context=context)
+                print(cc.c_warn(
+                    f"      ⚠️  {context}: 429 после {max_attempts} попыток — сдаёмся"
                 ))
                 raise
             wait = retry_after if retry_after is not None else (RETRY_FALLBACK * attempt)
@@ -114,26 +205,7 @@ def _call_with_429_retry(func, *args, max_attempts=RETRY_MAX_ATTEMPTS,
             time.sleep(wait)
 
 
-def find_album_on_spotify(sp, artist_name, album_name, include_singles=False):
-    """
-    v2.3.0: при include_singles=True single без deluxe получает
-    отдельный (третий) уровень preference — после album и compilation,
-    перед любым non_deluxe и deluxe-fallback.
-
-    limit=10 — Spotify Search API принимает только 0-10.
-    """
-    q = f'artist:"{artist_name}" album:"{album_name}"'
-    try:
-        res = _call_with_429_retry(
-            sp.search, q=q, type='album', limit=10,
-            context='search',
-        )
-    except Exception as e:
-        print(cc.c_warn(f"      ⚠️  search fail: {e}"))
-        return None, False
-    items = ((res or {}).get('albums') or {}).get('items') or []
-    matches = [item for item in items
-               if album_matches(album_name, item.get('name', ''))]
+def _pick_best_album_match(matches, include_singles=False):
     if not matches:
         return None, False
 
@@ -164,7 +236,96 @@ def find_album_on_spotify(sp, artist_name, album_name, include_singles=False):
     return matches[0], True
 
 
+def find_album_via_artist_albums(reader, artist_id, artist_name, album_name,
+                                 include_singles=False, albums_cache=None,
+                                 cache_only=False, allow_fetch=True):
+    """
+    Ищет альбом в кэшируемом каталоге artist_albums артиста (без /v1/search).
+    Возвращает (album_dict_or_None, deluxe_fallback, catalog_hit_bool).
+    """
+    from bands_cache import get_cached_artist_albums, store_artist_albums_cache
+
+    ensure_no_urllib3_retry(reader)
+    albums = get_cached_artist_albums(albums_cache, artist_id)
+    catalog_hit = albums is not None
+
+    if albums is None:
+        if cache_only or not allow_fetch or not artist_id:
+            return None, False, False
+        include_groups = (
+            'album,single,compilation'
+            if include_singles else
+            'album,compilation'
+        )
+        _api_tick()
+        try:
+            albums = get_artist_albums(
+                reader, artist_id,
+                include_groups=include_groups,
+                verbose=False,
+            )
+            clear_spotify_cooldown()
+        except RateLimitError as e:
+            ra = getattr(e, 'retry_after', RETRY_MAX_WAIT)
+            if ra > RETRY_FAST_FAIL_THRESHOLD:
+                cd = set_spotify_cooldown(ra, context='artist_albums')
+                print(cc.c_warn(
+                    f"      🛑 artist_albums: 429 Retry-After={ra}s — cooldown до {cd['retry_until']}"
+                ))
+            else:
+                set_spotify_cooldown(ra or RETRY_MAX_WAIT, context='artist_albums')
+            return None, False, False
+        except GeoBlockError:
+            return None, False, False
+        except Exception as e:
+            print(cc.c_warn(f"      ⚠️  artist_albums fail: {e}"))
+            return None, False, False
+
+        store_artist_albums_cache(albums_cache, artist_id, albums)
+        catalog_hit = True
+
+    matches = [item for item in (albums or [])
+               if album_matches(album_name, item.get('name', ''))]
+    if not matches:
+        return None, False, catalog_hit
+
+    best, deluxe_fallback = _pick_best_album_match(matches, include_singles=include_singles)
+    return best, deluxe_fallback, catalog_hit
+
+
+def find_album_on_spotify(sp, artist_name, album_name, include_singles=False,
+                          cache_only=False):
+    """
+    v2.3.0: при include_singles=True single без deluxe получает
+    отдельный (третий) уровень preference — после album и compilation,
+    перед любым non_deluxe и deluxe-fallback.
+    v2.5.0: при cache_only=True не выполняет сетевой sp.search.
+
+    limit=10 — Spotify Search API принимает только 0-10.
+    """
+    if cache_only:
+        return None, False
+
+    q = f'artist:"{artist_name}" album:"{album_name}"'
+    try:
+        res = _call_with_429_retry(
+            sp.search, q=q, type='album', limit=10,
+            context='search',
+        )
+    except Exception as e:
+        print(cc.c_warn(f"      ⚠️  search fail: {e}"))
+        return None, False
+    items = ((res or {}).get('albums') or {}).get('items') or []
+    matches = [item for item in items
+               if album_matches(album_name, item.get('name', ''))]
+    if not matches:
+        return None, False
+
+    return _pick_best_album_match(matches, include_singles=include_singles)
+
+
 def get_track_info(reader, album_id):
+    ensure_no_urllib3_retry(reader)
     _api_tick()
     tracks = get_album_tracks(reader, album_id) or []
     uris, names = [], []
@@ -184,6 +345,8 @@ def get_playlist_track_uris(sp, playlist_id, reader=None):
     Без жёсткого fields/additional_types, чтобы не ловить пустые ответы.
     Возвращает set[str] вида {'spotify:track:...', ...}.
     """
+    if reader is not None:
+        ensure_no_urllib3_retry(reader)
     uris = set()
     try:
         page = _call_with_429_retry(
