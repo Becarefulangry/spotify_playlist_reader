@@ -52,6 +52,7 @@ BANDS_JSON = PROJECT_ROOT / 'data' / 'bands_to_listen.json'
 CACHE_DIR = PROJECT_ROOT / 'cache' / 'bands_reminder'
 LAST_RUN_JSON = CACHE_DIR / 'last_run.json'
 ALBUM_LOOKUP_JSON = CACHE_DIR / 'album_lookup.json'
+SPOTIFY_COOLDOWN_JSON = CACHE_DIR / 'spotify_cooldown.json'
 
 CACHE_VERSION = 1
 CACHE_TTL_DAYS = 30
@@ -62,6 +63,7 @@ CHUNK_SIZE = 100
 DESCRIPTION_MAX_LEN = 300  # лимит Spotify на описание плейлиста
 
 DEFAULT_MAX_ARTISTS = 50
+DEFAULT_MAX_SEARCHES = 15  # лимит некэшированных /v1/search за запуск (0 = без лимита)
 DEFAULT_GROUP = 'other'
 DEFAULT_PRIORITY = 2
 
@@ -399,6 +401,33 @@ _DELUXE_HINT = re.compile(
     r'|\bbonus tracks?\b',
     re.IGNORECASE,
 )
+
+_PREFILTER_JUNK_HINT = re.compile(
+    r'\b(?:podcast|dj[\s-]?mix|experimental show|radio show|vol\.?\s*\d+)\b'
+    r'|\b(?:live\s+mix|dublab\s+mix|unreleased|outtakes?|demos?)\b'
+    r'|\[\s*dj\s*mix\s*\]',
+    re.IGNORECASE,
+)
+
+
+def is_pre_search_junk_album(album_name, include_singles=False):
+    """
+    Предфильтр до /v1/search: отсекает очевидные подкасты, миксы и ауттейки
+    из истории БД, чтобы не тратить квоту search на заведомый мусор.
+    Возвращает (is_junk, reason).
+    """
+    if not album_name:
+        return False, ''
+    if _PREFILTER_JUNK_HINT.search(album_name):
+        return True, 'prefilter: подкаст/микс/ауттейк'
+    if not include_singles:
+        if _LIVE_HINT.search(album_name):
+            return True, 'prefilter: live-альбом'
+        if _SOUNDTRACK_HINT.search(album_name):
+            return True, 'prefilter: саундтрек'
+        if _DEMO_HINT.search(album_name):
+            return True, 'prefilter: демо/ауттейки'
+    return False, ''
 
 
 def is_low_priority_album(uris, names, album_type=None, album_name=None,
