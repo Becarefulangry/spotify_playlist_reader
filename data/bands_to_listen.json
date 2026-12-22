@@ -20,7 +20,7 @@
     { "name": "Broken Social Scene", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 1, "include_singles": false, "id": "7lOJ7WXyopaxri0dbOiZkd", "linked": [
       { "name": "Kevin Drew", "enabled": true, "include_singles": false, "id": "64RGS9OBGsUWkopEtO5Cz7" },
       { "name": "Brendan Canning", "enabled": true, "include_singles": false, "id": "7skXrkPdNI8qUFLjFiIvOz" }] },
-    { "name": "Motorama", "enabled": true, "group": "10s-20s-new", "priority": 1, "include_singles": false, "id": "3j0kMFxXTTYsuw1twLClw3", "linked": [
+    { "name": "Motorama", "enabled": true, "group": "10s-20s-new", "priority": 1, "include_singles": true, "id": "3j0kMFxXTTYsuw1twLClw3", "linked": [
       { "name": "Utro", "enabled": true, "include_singles": true, "id": "3KzQbvnYBpg4JNgZnPeCx2" },
       { "name": "Leto V Gorode", "enabled": true, "include_singles": true, "id": "53HS3Q2ycZ3mAyuy9ptXBd" },
       { "name": "ТЭЦ", "enabled": true, "include_singles": true, "id": "5q0bPThTZPQDTLWfpT1Grl" }] },
@@ -43,7 +43,7 @@
     { "name": "Nina Simone", "enabled": true, "group": "jazz", "priority": 2, "include_singles": false, "id": "7G1GBhoKtEPnP86X2PvEYO" },
     { "name": "Makaya McCraven", "enabled": true, "group": "jazz", "priority": 2, "include_singles": false, "id": "5FnpXrrMdJVZCK54oHWqUa" },
     { "name": "Billie Holiday", "enabled": true, "group": "jazz", "priority": 2, "include_singles": false, "id": "1YzCsTRb22dQkh9lghPIrp" },
-    { "name": "Flying Lotus", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "29XOeO6KIWxGthejQqn793" },
+    { "name": "Flying Lotus", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": true, "id": "29XOeO6KIWxGthejQqn793" },
     { "name": "Madlib", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "5LhTec3c7dcqBvpLRWbMcf", "linked": [] },
     { "name": "MF DOOM", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "2pAWfrd7WFF3XhVt9GooDL", "linked": [] },
     { "name": "Frank Ocean", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "2h93pZq0e7k5yf4dywlkpM" },
@@ -138,7 +138,8 @@
     { "name": "Belle and Sebastian", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "4I2BJf80C0skQpp1sQmA0h" },
     { "name": "Foals", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "6FQqZYVfTNQ1pCqfkwVFEa" },
     { "name": "The xx", "enabled": true, "group": "10s-20s-new", "priority": 6, "include_singles": false, "id": "3iOvXCl6edW5Um0fXEBRXy" },
-    { "name": "Franz Ferdinand", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "0XNa1vTidXlvJ2gHSsRi4A" },
+    { "name": "Franz Ferdinand", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "0XNa1vTidXlvJ2gHSsRi4A", "linked": [
+		  { "name": "FFS", "enabled": true, "include_singles": true, "id": "0OnPrsDBROxkpC3qbFnL6L" }] },
     { "name": "Devendra Banhart", "enabled": true, "group": "folk-intimate", "priority": 6, "include_singles": false, "id": "1YZEoYFXx4AxVv13OiOPvZ" },
     { "name": "Daniel Knox", "enabled": true, "group": "folk-intimate", "priority": 6, "include_singles": false, "id": "1DqJC9StXQPlxnOZomFvkb" },
     { "name": "Rage Against The Machine", "enabled": true, "group": "90s", "priority": 6, "include_singles": false, "id": "2d0hyoQ5ynDBnkvAbJKORj" },
