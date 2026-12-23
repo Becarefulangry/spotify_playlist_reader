@@ -409,15 +409,20 @@ _PREFILTER_JUNK_HINT = re.compile(
     re.IGNORECASE,
 )
 
+_JUNK_EXACT_NAMES = frozenset({'none', 'unknown', 'unknown album', 'null', 'n/a', '-'})
+
 
 def is_pre_search_junk_album(album_name, include_singles=False):
     """
-    Предфильтр до /v1/search: отсекает очевидные подкасты, миксы и ауттейки
-    из истории БД, чтобы не тратить квоту search на заведомый мусор.
+    Предфильтр до /v1/search: отсекает очевидные подкасты, миксы, ауттейки
+    и заглушки (None / Unknown Album) из истории БД, чтобы не тратить
+    квоту search на заведомый мусор.
     Возвращает (is_junk, reason).
     """
     if not album_name:
-        return False, ''
+        return True, 'prefilter: пустое название'
+    if album_name.strip().lower() in _JUNK_EXACT_NAMES:
+        return True, 'prefilter: заглушка (None/Unknown)'
     if _PREFILTER_JUNK_HINT.search(album_name):
         return True, 'prefilter: подкаст/микс/ауттейк'
     if not include_singles:

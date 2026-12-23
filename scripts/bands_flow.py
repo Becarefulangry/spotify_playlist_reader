@@ -3,6 +3,9 @@
 """
 bands_flow.py — обработка одного слота bands_reminder.
 
+v1.3.1: временный [dbg]-контроль перед is_pre_search_junk_album для
+  диагностики заглушек вида 'None'/'Unknown'.
+
 v1.3: поиск через кэшируемый каталог artist_albums (albums_cache) с
   fallback на /v1/search при отсутствии совпадения.
 
@@ -234,7 +237,34 @@ def process_artist(reader, entry, cache=None, search_budget=None,
         album_name = cand['album']
         result['tried_albums'].append(album_name)
 
-        # --- 1) Кэш ---
+        # --- 0.5) Временный контроль заглушек перед предфильтром ---
+        if album_name and album_name.strip().lower() in ('none', 'unknown', 'unknown album'):
+            print(cc.c_warn(
+                f"      [dbg] {artist_name} album={album_name!r} "
+                f"fn={is_pre_search_junk_album.__code__.co_filename}:"
+                f"{is_pre_search_junk_album.__code__.co_firstlineno}"
+            ))
+
+        # --- 1) Предфильтр заглушек и очевидного мусора (до кэша и API) ---
+        is_junk, junk_reason = is_pre_search_junk_album(
+            album_name, include_singles=ai_include_singles,
+        )
+        if is_junk:
+            result['prefilter_skipped'] += 1
+            result['skipped_low_priority'].append({
+                'db_album': album_name,
+                'artist': artist_name,
+                'spotify_album': None,
+                'track_count': 0,
+                'reason': junk_reason,
+                'cached': False,
+            })
+            print(cc.c_dim(
+                f"      🧹 [prefilter] {artist_name} «{album_name}» — {junk_reason}"
+            ))
+            continue
+
+        # --- 1.5) Кэш ---
         cached = cache_lookup(cache, artist_name, album_name)
         if cached:
             result['cache_hits'] += 1
@@ -328,25 +358,6 @@ def process_artist(reader, entry, cache=None, search_budget=None,
                     return result
 
                 del cache['albums'][make_cache_key(artist_name, album_name)]
-
-        # --- 1.5) Предфильтр мусора до обращения к API ---
-        is_junk, junk_reason = is_pre_search_junk_album(
-            album_name, include_singles=ai_include_singles,
-        )
-        if is_junk:
-            result['prefilter_skipped'] += 1
-            result['skipped_low_priority'].append({
-                'db_album': album_name,
-                'artist': artist_name,
-                'spotify_album': None,
-                'track_count': 0,
-                'reason': junk_reason,
-                'cached': False,
-            })
-            print(cc.c_dim(
-                f"      🧹 [prefilter] {artist_name} «{album_name}» — {junk_reason}"
-            ))
-            continue
 
         # --- 1.6) Cooldown / cache_only ---
         active_cd = get_spotify_cooldown()
