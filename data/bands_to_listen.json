@@ -51,11 +51,10 @@
     { "name": "Curtis Mayfield", "enabled": true, "group": "soul", "priority": 2, "include_singles": false, "id": "2AV6XDIs32ofIJhkkDevjm" },
     { "name": "Thundercat", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "4frXpPxQQZwbCu3eTGnZEw" },
     { "name": "BADBADNOTGOOD", "enabled": true, "group": "beats-hiphop", "priority": 2, "include_singles": false, "id": "65dGLGjkw3UbddUg2GKQoZ" },
-    { "name": "Dam-Funk", "enabled": true, "group": "beats-hiphop", "priority": 3, "include_singles": false, "id": "1AEcpjnSCmm53IBZQo3g9z" },
-    { "name": "Bon Iver", "enabled": true, "group": "folk-intimate", "priority": 3, "include_singles": false, "id": "4LEiUm1SRbFMgfqnQTwUbQ" },
     { "name": "Iron & Wine", "enabled": true, "group": "folk-intimate", "priority": 3, "include_singles": false, "id": "4M5nCE77Qaxayuhp3fVn4V" },
     { "name": "Spoon", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "0K1q0nXQ8is36PzOKAMbNe" },
     { "name": "TV On The Radio", "enabled": true, "group": "00s-10s-us-canada-indie", "priority": 3, "include_singles": false, "id": "3HJIB8sYPyxrFGuwvKXSLR" },
+    { "name": "...And You Will Know Us by the Trail of Dead", "enabled": true, "group": "", "priority": 3, "include_singles": false, "id": "6wBUn8gMP85n8dPu6LoUcF" },
     { "name": "Mac DeMarco", "enabled": true, "group": "10s-20s-new", "priority": 3, "include_singles": false, "id": "3Sz7ZnJQBIHsXLUSo0OQtM" },
     { "name": "Oasis", "enabled": true, "group": "britpop", "priority": 3, "include_singles": false, "id": "2DaxqgrOhkeH0fpeiQq2f4", "linked": [
       { "name": "Liam Gallagher", "enabled": true, "include_singles": false, "id": "6sN51vEARnAAdBw1IKZ8Q9" },
@@ -232,7 +231,6 @@
     { "name": "Jamiroquai", "enabled": true, "group": "pop", "priority": 10, "include_singles": false, "id": "6J7biCazzYhU3gM9j1wfid" },
     { "name": "Сплин", "enabled": true, "group": "russian", "priority": 10, "include_singles": false, "id": "6rdFMVoMSEN4GGX98u6QTj" },
     { "name": "Auktyon", "enabled": true, "group": "russian", "priority": 10, "include_singles": false, "id": "7pUNFHEe0MlfvvDG1dXH3m" },
-    { "name": "...And You Will Know Us by the Trail of Dead", "enabled": true, "group": "", "priority": 10, "include_singles": false, "id": "6wBUn8gMP85n8dPu6LoUcF" },
     { "name": "At the Drive-In", "enabled": true, "group": "", "priority": 10, "include_singles": false, "id": "5E2rtn57BM2WPjwak4kGd5", "linked": [
       { "name": "Omar Rodríguez-López", "enabled": true, "include_singles": true, "id": "4ANigmoglCpG6sHgfT1hkB" },
       { "name": "The Mars Volta", "enabled": true, "include_singles": true, "id": "75U40yZLLPglFgXbDVnmVs" }] },
