@@ -16,7 +16,7 @@ from typing import Dict, List, Optional, Tuple
 
 from utils import console as con
 
-from discover_config import (
+from scripts.discover.discover_config import (
     truncate,
     format_duration,
     parse_album_release_year,

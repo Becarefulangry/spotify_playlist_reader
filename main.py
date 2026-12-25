@@ -315,7 +315,7 @@ def main():
             print("\n" + "=" * 70)
             print("🎨 ЗАПУСК: Discover Artist")
             print("=" * 70)
-            run_script('discover_artist')
+            run_script('scripts.discover.discover_artist')
             input("\nНажмите Enter для продолжения...")
 
         elif choice == '4':
@@ -336,7 +336,7 @@ def main():
             print("\n" + "=" * 70)
             print("🤖 ЗАПУСК: Discover Agent")
             print("=" * 70)
-            run_script('discover_agent')
+            run_script('scripts.discover.discover_agent')
             input("\nНажмите Enter для продолжения...")
 
         elif choice == '7':

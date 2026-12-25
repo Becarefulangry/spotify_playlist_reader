@@ -19,7 +19,7 @@ import re
 from collections import defaultdict
 from typing import Dict, List, Tuple
 
-from discover_config import normalize_artist, is_long_enough
+from scripts.discover.discover_config import normalize_artist, is_long_enough
 from utils.artist_utils import extract_track_info
 
 

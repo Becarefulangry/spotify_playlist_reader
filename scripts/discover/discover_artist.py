@@ -36,7 +36,7 @@ from utils.artist_utils import (
 
 from artist_search import find_artist
 
-from discover_config import (
+from scripts.discover.discover_config import (
     MAX_SESSION_API_CALLS,
     DEFAULT_BATCH_SIZE,
     MIN_TRACK_DURATION_MS,
@@ -44,12 +44,12 @@ from discover_config import (
     truncate,
     parse_album_release_year,
 )
-from discover_storage import (
+from scripts.discover.discover_storage import (
     load_study_progress,
     save_study_progress,
     save_discover_results,
 )
-from discover_filters import (
+from scripts.discover.discover_filters import (
     split_live_albums,
     group_albums,
     filter_solo_tracks,
@@ -57,15 +57,15 @@ from discover_filters import (
     deduplicate_tracks,
     apply_batch_direction,
 )
-from discover_dialogs import (
+from scripts.discover.discover_dialogs import (
     ask_live_filter,
     print_grouping_report,
     ask_filter_mode,
     ask_batch_direction,
     print_discover_refresh_report,
 )
-from discover_playlist import create_or_update_playlist
-from discover_flow import (
+from scripts.discover.discover_playlist import create_or_update_playlist
+from scripts.discover.discover_flow import (
     refresh_discover_results,
     handle_all_processed,
 )

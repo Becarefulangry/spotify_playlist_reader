@@ -42,19 +42,19 @@ from utils.artist_utils import (
     TransientNetworkError,
 )
 
-from discover_config import (
+from scripts.discover.discover_config import (
     MAX_SESSION_API_CALLS,
     DISCOGRAPHY_MODES,
     truncate,
     parse_album_release_year,
 )
-from discover_filters import (
+from scripts.discover.discover_filters import (
     filter_solo_tracks,
     prune_remixes,
     deduplicate_tracks,
     apply_batch_direction,
 )
-from discover_playlist import (
+from scripts.discover.discover_playlist import (
     find_existing_playlist,
     append_tracks_to_playlist,
     prompt_for_playlist_id,

@@ -11,7 +11,7 @@ from typing import Dict, Optional
 from utils import console as con
 
 try:
-    from scripts.discover_playlist import DESCRIPTION_MAX_LEN
+    from scripts.discover.discover_playlist import DESCRIPTION_MAX_LEN
 except Exception:
     DESCRIPTION_MAX_LEN = 300
 

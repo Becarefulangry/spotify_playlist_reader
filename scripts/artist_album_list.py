@@ -58,7 +58,7 @@ from utils.artist_utils import (
 )
 
 from scripts.bands.bands_config import album_matches, normalize, _DELUXE_HINT
-from discover_config import (
+from scripts.discover.discover_config import (
     MAX_SESSION_API_CALLS,
     MIN_TRACK_DURATION_MS,
     is_long_enough,
@@ -66,9 +66,9 @@ from discover_config import (
     parse_album_release_year,
     parse_playlist_url,
 )
-from discover_filters import deduplicate_tracks, prune_remixes
-from discover_dialogs import print_tracks_table
-from discover_playlist import (
+from scripts.discover.discover_filters import deduplicate_tracks, prune_remixes
+from scripts.discover.discover_dialogs import print_tracks_table
+from scripts.discover.discover_playlist import (
     add_tracks_to_playlist,
     append_tracks_to_playlist,
     clear_playlist,

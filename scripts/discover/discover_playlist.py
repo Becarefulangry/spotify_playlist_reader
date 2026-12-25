@@ -17,14 +17,14 @@ from utils import console as con
 from utils.progress_bar import Spinner, ProgressBar
 from utils.playlist_cache import PlaylistCache
 
-from discover_config import (
+from scripts.discover.discover_config import (
     DEFAULT_TRACK_LIMIT,
     CHUNK_SIZE,
     PAUSE_BETWEEN_CHUNKS,
     parse_playlist_url,
 )
-from discover_filters import prune_short_tracks
-from discover_dialogs import print_tracks_table
+from scripts.discover.discover_filters import prune_short_tracks
+from scripts.discover.discover_dialogs import print_tracks_table
 
 
 DESCRIPTION_MAX_LEN = 300  # лимит Spotify

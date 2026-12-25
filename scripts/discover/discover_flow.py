@@ -19,16 +19,16 @@ from utils import console as con
 from utils.db_cache import DBCache
 from utils.artist_cache import ArtistCache
 
-from discover_storage import (
+from scripts.discover.discover_storage import (
     load_discover_results,
     save_discover_results,
     save_study_progress,
 )
-from discover_filters import (
+from scripts.discover.discover_filters import (
     prune_short_tracks,
     deduplicate_tracks,
 )
-from discover_playlist import create_or_update_playlist
+from scripts.discover.discover_playlist import create_or_update_playlist
 
 
 # ========== ПЕРЕПРОВЕРКА JSON ==========
