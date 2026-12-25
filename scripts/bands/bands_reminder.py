@@ -52,7 +52,7 @@ from datetime import datetime
 from core.spotify_client import SpotifyPlaylistReader
 from utils import console_colors as cc
 
-from bands_config import (
+from .bands_config import (
     BANDS_JSON, CACHE_DIR, LAST_RUN_JSON, ALBUM_LOOKUP_JSON,
     PLAYLIST_ID_DEFAULT, CHUNK_SIZE, DEFAULT_MAX_ARTISTS, DEFAULT_MAX_SEARCHES,
     get_artist_group, get_artist_priority, get_artist_include_singles,
@@ -62,21 +62,21 @@ from bands_config import (
     parse_csv_groups, parse_csv_priorities, filter_artists,
     dump_bands_json,
 )
-from bands_cache import (
+from .bands_cache import (
     load_cache, save_cache, clear_cache_file,
     load_artist_albums_cache, save_artist_albums_cache,
 )
-from bands_spotify import (
+from .bands_spotify import (
     _reset_api_counter, get_session_api_calls, _format_api_line,
     _call_with_429_retry, get_playlist_track_uris,
     update_playlist_description, get_spotify_cooldown,
     ensure_no_urllib3_retry,
 )
-from bands_dialogs import (
+from .bands_dialogs import (
     build_args_interactive, print_groups, print_priorities,
     _ask_playlist_action, ask_remove_duplicates,
 )
-from bands_flow import (
+from .bands_flow import (
     process_artist, _apply_names,
 )
 

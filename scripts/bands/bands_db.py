@@ -21,7 +21,7 @@ v1.0 (сессия 16, шаг 2): вынесено из bands_reminder.py v2.1.0
 
 import psycopg2
 
-from bands_config import DB_DSN, SQL_ALBUMS_FOR_ARTIST
+from .bands_config import DB_DSN, SQL_ALBUMS_FOR_ARTIST
 
 
 def query_db_for_artist(artist_name):

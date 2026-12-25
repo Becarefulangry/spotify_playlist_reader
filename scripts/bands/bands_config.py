@@ -47,7 +47,7 @@ from pathlib import Path
 
 # ---------- конфиг: пути ----------
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BANDS_JSON = PROJECT_ROOT / 'data' / 'bands_to_listen.json'
 CACHE_DIR = PROJECT_ROOT / 'cache' / 'bands_reminder'
 LAST_RUN_JSON = CACHE_DIR / 'last_run.json'

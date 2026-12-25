@@ -24,7 +24,7 @@ import sys
 
 from utils import console_colors as cc
 
-from bands_config import (
+from .bands_config import (
     DEFAULT_MAX_ARTISTS,
     get_artist_group, get_artist_priority, get_linked_summary,
     filter_artists,

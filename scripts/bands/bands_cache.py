@@ -40,7 +40,7 @@ from datetime import datetime
 
 from utils import console_colors as cc
 
-from bands_config import (
+from .bands_config import (
     ALBUM_LOOKUP_JSON, CACHE_DIR, CACHE_VERSION, CACHE_TTL_DAYS,
     normalize,
 )

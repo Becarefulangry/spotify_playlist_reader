@@ -34,24 +34,24 @@ from collections import defaultdict
 from utils.artist_utils import get_artist
 from utils import console_colors as cc
 
-from bands_config import (
+from .bands_config import (
     is_low_priority_album, is_pre_search_junk_album,
     get_artist_group, get_artist_priority, get_artist_include_singles,
     get_artist_id, get_artist_linked, resolve_include_singles,
     normalize,
 )
-from bands_db import query_db_for_artist
-from bands_cache import (
+from .bands_db import query_db_for_artist
+from .bands_cache import (
     make_cache_key,
     cache_lookup, cache_store_skip, cache_store_no_match, cache_store_match,
     get_cached_artist_albums,
 )
-from bands_spotify import (
+from .bands_spotify import (
     _api_tick, ensure_no_urllib3_retry,
     find_album_on_spotify, find_album_via_artist_albums, get_track_info,
     get_spotify_cooldown,
 )
-from bands_dialogs import ask_single_decision
+from .bands_dialogs import ask_single_decision
 
 
 def _collect_bundle_artists(reader, entry, result):

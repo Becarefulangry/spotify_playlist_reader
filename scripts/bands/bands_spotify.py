@@ -41,7 +41,7 @@ from utils.artist_utils import (
 )
 from utils import console_colors as cc
 
-from bands_config import (
+from .bands_config import (
     CACHE_DIR, SPOTIFY_COOLDOWN_JSON,
     RETRY_MAX_ATTEMPTS, RETRY_MAX_WAIT, RETRY_FALLBACK,
     DESCRIPTION_MAX_LEN,
@@ -243,7 +243,7 @@ def find_album_via_artist_albums(reader, artist_id, artist_name, album_name,
     Ищет альбом в кэшируемом каталоге artist_albums артиста (без /v1/search).
     Возвращает (album_dict_or_None, deluxe_fallback, catalog_hit_bool).
     """
-    from bands_cache import get_cached_artist_albums, store_artist_albums_cache
+    from .bands_cache import get_cached_artist_albums, store_artist_albums_cache
 
     ensure_no_urllib3_retry(reader)
     albums = get_cached_artist_albums(albums_cache, artist_id)

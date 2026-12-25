@@ -322,7 +322,7 @@ def main():
             print("\n" + "=" * 70)
             print("🎵 ЗАПУСК: Bands you should listen to")
             print("=" * 70)
-            run_script('bands_reminder')
+            run_script('scripts.bands.bands_reminder')
             input("\nНажмите Enter для продолжения...")
 
         elif choice == '5':

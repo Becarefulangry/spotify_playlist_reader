@@ -57,7 +57,7 @@ from utils.artist_utils import (
     TransientNetworkError,
 )
 
-from bands_config import album_matches, normalize, _DELUXE_HINT
+from scripts.bands.bands_config import album_matches, normalize, _DELUXE_HINT
 from discover_config import (
     MAX_SESSION_API_CALLS,
     MIN_TRACK_DURATION_MS,
