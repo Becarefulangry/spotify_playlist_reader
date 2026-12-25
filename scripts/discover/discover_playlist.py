@@ -2,6 +2,9 @@
 """
 Discover Playlist — работа с плейлистом Spotify.
 
+v3.12: find_existing_playlist — нормализация имени (пробелы/регистр/тире)
+  и повторный поиск с force_refresh=True, если плейлист не найден в кэше.
+
 v3.11 (сессия 28): фикс Enter=200 (DEFAULT_TRACK_LIMIT применяется, если пусто),
   описание одной строкой через " · " (Spotify не принимает \n — 400 Bad Request),
   компактные метки (укладываемся в 300 символов лимита Spotify).
@@ -9,6 +12,7 @@ v3.11 (сессия 28): фикс Enter=200 (DEFAULT_TRACK_LIMIT применя�
 v3.10: update_playlist_description + параметр metadata.
 v3.9: append с дедупом по URIs.
 """
+import re
 import time
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
@@ -30,12 +34,42 @@ from scripts.discover.discover_dialogs import print_tracks_table
 DESCRIPTION_MAX_LEN = 300  # лимит Spotify
 
 
-def find_existing_playlist(reader, playlist_name: str) -> Optional[Dict]:
-    playlists = reader.get_user_playlists(force_refresh=False, owned_only=True)
+def _normalize_playlist_name(name: str) -> str:
+    """Нормализует название плейлиста для надёжного сравнения."""
+    text = (name or "").strip().lower()
+    text = re.sub(r"[—–\-]+", "-", text)
+    text = re.sub(r"\s+", " ", text)
+    return text
+
+
+def _match_playlist(playlists: List[Dict], playlist_name: str) -> Optional[Dict]:
+    # Сначала точное совпадение
     for p in playlists:
         if p.get('name', '') == playlist_name:
             return p
+    # Затем нормализованное (регистр, пробелы, тип тире)
+    target = _normalize_playlist_name(playlist_name)
+    for p in playlists:
+        if _normalize_playlist_name(p.get('name', '')) == target:
+            return p
     return None
+
+
+def find_existing_playlist(reader, playlist_name: str) -> Optional[Dict]:
+    # 1. Быстрый поиск по кэшу
+    playlists = reader.get_user_playlists(force_refresh=False, owned_only=True)
+    found = _match_playlist(playlists, playlist_name)
+    if found:
+        return found
+
+    # 2. Если в кэше нет — обновляем список плейлистов из Spotify один раз
+    try:
+        print(con.muted(f"🔄 Плейлист '{playlist_name}' не найден в кэше — обновляю список из Spotify..."))
+        playlists = reader.get_user_playlists(force_refresh=True, owned_only=True)
+        return _match_playlist(playlists, playlist_name)
+    except Exception as e:
+        print(con.warn(f"⚠️  Не удалось обновить список плейлистов: {e}"))
+        return None
 
 
 def _upload_track_uris(reader, playlist_id: str, uris: List[str]) -> bool:
@@ -160,7 +194,7 @@ def prompt_for_playlist_id(reader, playlist_name: str) -> Optional[str]:
             actual_name = playlist.get('name', '')
             print(f"{con.ok('✅ Найден плейлист:')} {actual_name}")
 
-            if actual_name.strip() != playlist_name.strip():
+            if _normalize_playlist_name(actual_name) != _normalize_playlist_name(playlist_name):
                 print(con.warn("⚠️  Название не совпадает с ожидаемым:"))
                 print(con.muted(f"     ожидалось:  {playlist_name}"))
                 print(con.muted(f"     фактически: {actual_name}"))
