@@ -14,7 +14,7 @@ from typing import Dict, List, Optional, Tuple
 
 from utils import console as con
 
-from classical_config import truncate, parse_album_release_year
+from .classical_config import truncate, parse_album_release_year
 
 
 def ask_artist_role(previous_role: Optional[str] = None) -> str:

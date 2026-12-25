@@ -76,7 +76,7 @@ from utils.artist_utils import (
 
 from artist_search import find_artist
 
-from classical_config import (
+from .classical_config import (
     MAX_SESSION_API_CALLS,
     DEFAULT_BATCH_SIZE,
     MIN_TRACK_DURATION_MS,
@@ -86,13 +86,13 @@ from classical_config import (
     filter_tracks_loose,
     deduplicate_tracks,
 )
-from classical_storage import (
+from .classical_storage import (
     load_classical_progress,
     save_classical_progress,
     evaluate_albums_state,
 )
-from classical_playlist import create_or_update_playlist
-from classical_dialogs import (
+from .classical_playlist import create_or_update_playlist
+from .classical_dialogs import (
     ask_artist_role,
     ask_batch_direction,
     print_in_progress_list,

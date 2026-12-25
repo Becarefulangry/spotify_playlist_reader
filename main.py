@@ -2,8 +2,9 @@
 """
 Spotify Playlist Reader - Централизованное меню
 """
-import sys
+import importlib
 import os
+import sys
 
 PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, PROJECT_ROOT)
@@ -116,11 +117,14 @@ def run_script(script_name):
         scripts_dir = os.path.join(PROJECT_ROOT, 'scripts')
         if scripts_dir not in sys.path:
             sys.path.insert(0, scripts_dir)
-        module = __import__(script_name)
-        if hasattr(module, 'main'):
+
+        module_path = script_name[:-3] if script_name.endswith('.py') else script_name
+        module = importlib.import_module(module_path)
+
+        if hasattr(module, 'main') and callable(module.main):
             module.main()
         else:
-            print(f"❌ В скрипте {script_name}.py нет функции main()")
+            print(f"❌ В модуле {module_path} нет функции main()")
     except ImportError as e:
         print(f"❌ Ошибка импорта: {e}")
     except Exception as e:
@@ -353,7 +357,7 @@ def main():
             print("\n" + "=" * 70)
             print("🎻 ЗАПУСК: Classical Discover")
             print("=" * 70)
-            run_script('classical_discover')
+            run_script('scripts.classical.classical_discover')
             input("\nНажмите Enter для продолжения...")
 
         elif choice == '0':

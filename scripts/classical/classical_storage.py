@@ -17,7 +17,7 @@ from typing import Dict, List, Set, Tuple
 
 from utils.artist_utils import extract_track_info
 
-from classical_config import CLASSICAL_PROGRESS_DIR
+from .classical_config import CLASSICAL_PROGRESS_DIR
 
 
 def _ensure_dir(path):

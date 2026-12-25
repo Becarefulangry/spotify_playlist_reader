@@ -25,7 +25,7 @@ from typing import Dict, List, Optional, Set
 from utils import console as con
 from utils.progress_bar import Spinner, ProgressBar
 
-from classical_config import (
+from .classical_config import (
     CHUNK_SIZE,
     PAUSE_BETWEEN_CHUNKS,
     parse_playlist_url,
