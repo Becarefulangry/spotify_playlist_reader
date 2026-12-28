@@ -138,7 +138,7 @@
     { "name": "Foals", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "6FQqZYVfTNQ1pCqfkwVFEa" },
     { "name": "The xx", "enabled": true, "group": "10s-20s-new", "priority": 6, "include_singles": false, "id": "3iOvXCl6edW5Um0fXEBRXy" },
     { "name": "Franz Ferdinand", "enabled": true, "group": "00s-indie-revival", "priority": 6, "include_singles": false, "id": "0XNa1vTidXlvJ2gHSsRi4A", "linked": [
-		  { "name": "FFS", "enabled": true, "include_singles": true, "id": "0OnPrsDBROxkpC3qbFnL6L" }] },
+      { "name": "FFS", "enabled": true, "include_singles": true, "id": "0OnPrsDBROxkpC3qbFnL6L" }] },
     { "name": "Devendra Banhart", "enabled": true, "group": "folk-intimate", "priority": 6, "include_singles": false, "id": "1YZEoYFXx4AxVv13OiOPvZ" },
     { "name": "Daniel Knox", "enabled": true, "group": "folk-intimate", "priority": 6, "include_singles": false, "id": "1DqJC9StXQPlxnOZomFvkb" },
     { "name": "Rage Against The Machine", "enabled": true, "group": "90s", "priority": 6, "include_singles": false, "id": "2d0hyoQ5ynDBnkvAbJKORj" },
@@ -234,8 +234,8 @@
     { "name": "At the Drive-In", "enabled": true, "group": "", "priority": 10, "include_singles": false, "id": "5E2rtn57BM2WPjwak4kGd5", "linked": [
       { "name": "Omar Rodríguez-López", "enabled": true, "include_singles": true, "id": "4ANigmoglCpG6sHgfT1hkB" },
       { "name": "The Mars Volta", "enabled": true, "include_singles": true, "id": "75U40yZLLPglFgXbDVnmVs" }] },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
-    { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
+    { "name": "Men I Trust", "enabled": true, "group": "", "priority": 10, "include_singles": false, "id": "3zmfs9cQwzJl575W1ZYXeT" },
+    { "name": "Rammstein", "enabled": true, "group": "", "priority": 5, "include_singles": false, "id": "6wWVKhxIU2cEi0K81v7HvP" },
     { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" },
     { "name": "", "enabled": false, "group": "", "priority": 5, "include_singles": false, "id": "" }
   ]
