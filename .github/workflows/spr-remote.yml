@@ -24,6 +24,11 @@ on:
         required: false
         default: true
         type: boolean
+      confirm_delete:
+        description: "Явное подтверждение реального удаления (только при dry_run=false)"
+        required: false
+        default: false
+        type: boolean
       extra_args:
         description: "Доп. аргументы для bands / album-list / discover-agent"
         required: false
@@ -78,7 +83,6 @@ jobs:
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
           SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
           SPOTIFY_REDIRECT_URI: ${{ secrets.SPOTIFY_REDIRECT_URI }}
-          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           CACHE_TTL: "3600"
           PLAYLISTS_CACHE_TTL: "3600"
         run: |
@@ -95,8 +99,10 @@ jobs:
               fi
               if [ "${{ inputs.dry_run }}" = "true" ]; then
                 python3 -B main.py clean --playlist "${{ inputs.playlist }}" --dry-run --json
+              elif [ "${{ inputs.confirm_delete }}" = "true" ]; then
+                python3 -B main.py clean --playlist "${{ inputs.playlist }}" --confirm-delete --json
               else
-                echo "Remote destructive clean is disabled until non-interactive --confirm-delete is added" >&2
+                echo "Blocked: set confirm_delete=true together with dry_run=false to delete tracks" >&2
                 exit 2
               fi
               ;;
@@ -109,3 +115,12 @@ jobs:
               exit 2
               ;;
           esac
+
+      - name: Upload playlist backups
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spr-backups-${{ github.run_id }}
+          path: cache/backups/*.json
+          if-no-files-found: ignore
+          retention-days: 30

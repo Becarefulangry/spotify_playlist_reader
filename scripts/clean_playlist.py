@@ -3,9 +3,10 @@
 Удаление прослушанных треков из плейлиста
 С системой бэкапов и единым кэшем (snapshot_id + сверка total + мягкий fallback на чтение).
 """
-import sys
+import json
 import os
 import re
+import sys
 import time
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -224,8 +225,17 @@ def confirm_action(playlist_name, tracks_to_delete, total_count):
         print("Пожалуйста, ответьте 'y' или 'n'")
 
 
-def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
-    """Очищает плейлист по ID"""
+def clean_playlist_by_id(
+    reader,
+    playlist_cache,
+    db_cache,
+    playlist_id,
+    *,
+    dry_run=False,
+    confirm_delete=False,
+    json_output=False,
+):
+    """Очищает плейлист по ID (поддерживает dry-run и неинтерактивный --confirm-delete)."""
     current_description = None
     playlist_name = 'Неизвестный плейлист'
     entry = playlist_cache.load_playlist_entry(playlist_id)
@@ -236,43 +246,56 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
     if probe:
         playlist_name = probe.get('name') or playlist_name
         current_description = probe.get('description')
-        print(f"\n📝 Плейлист: {playlist_name}")
-    else:
+        if not json_output:
+            print(f"\n📝 Плейлист: {playlist_name}")
+    elif not json_output:
         print(f"\n📝 Плейлист: {playlist_name}")
 
-    print("\n📥 Загрузка треков из плейлиста (с проверкой кэша, total и snapshot_id)...")
-    spinner = Spinner("Загрузка треков...")
-    spinner.start()
-    tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
-    spinner.stop()
+    if not json_output:
+        print("\n📥 Загрузка треков из плейлиста (с проверкой кэша, total и snapshot_id)...")
+        spinner = Spinner("Загрузка треков...")
+        spinner.start()
+        tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
+        spinner.stop()
+    else:
+        tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe)
 
     if not tracks:
-        print("❌ Не удалось загрузить треки")
-        return False
+        if not json_output:
+            print("❌ Не удалось загрузить треки")
+        return {"ok": False, "error": "tracks_load_failed", "playlist_id": playlist_id}
 
-    print(f"✅ Загружено {len(tracks)} треков")
+    if not json_output:
+        print(f"✅ Загружено {len(tracks)} треков")
+        print("\n📊 Загрузка данных из БД для артистов...")
 
-    print("\n📊 Загрузка данных из БД для артистов...")
     if not reader.db_connection:
-        print("❌ Нет подключения к БД")
-        return False
+        if not json_output:
+            print("❌ Нет подключения к БД")
+        return {"ok": False, "error": "db_not_connected", "playlist_id": playlist_id}
 
     artists = get_unique_artists(tracks)
-    print(f"   Найдено {len(artists)} уникальных артистов")
+    if not json_output:
+        print(f"   Найдено {len(artists)} уникальных артистов")
+        print(f"   🔄 Обновление кэша БД для {len(artists)} артистов...")
+        spinner = Spinner("Загрузка данных из БД...")
+        spinner.start()
+        ok_db = db_cache.refresh_for_artists(reader.db_connection, artists)
+        spinner.stop(f"✅ Загружено {db_cache.cache.get('total_tracks', 0)} треков" if ok_db else "❌ Ошибка загрузки данных из БД")
+    else:
+        ok_db = db_cache.refresh_for_artists(reader.db_connection, artists)
 
-    print(f"   🔄 Обновление кэша БД для {len(artists)} артистов...")
-    spinner = Spinner("Загрузка данных из БД...")
-    spinner.start()
-    if not db_cache.refresh_for_artists(reader.db_connection, artists):
-        spinner.stop("❌ Ошибка загрузки данных из БД")
-        return False
-    spinner.stop(f"✅ Загружено {db_cache.cache.get('total_tracks', 0)} треков")
+    if not ok_db:
+        return {"ok": False, "error": "db_refresh_failed", "playlist_id": playlist_id}
 
-    print("\n🔍 Проверка треков в БД...")
-    spinner = Spinner("Анализ треков...")
-    spinner.start()
-    result = db_cache.find_tracks_batch_soft(tracks)
-    spinner.stop()
+    if not json_output:
+        print("\n🔍 Проверка треков в БД...")
+        spinner = Spinner("Анализ треков...")
+        spinner.start()
+        result = db_cache.find_tracks_batch_soft(tracks)
+        spinner.stop()
+    else:
+        result = db_cache.find_tracks_batch_soft(tracks)
 
     found_in_db = result['found']
     not_found_in_db = result['not_found']
@@ -286,29 +309,65 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
     total = len(tracks)
     listened_count = len(confirmed_listened)
 
-    print("\n📊 РЕЗУЛЬТАТЫ:")
-    print("-" * 70)
-    print(f"  ✅ Прослушано (подтверждено в БД): {listened_count} треков")
-    print(f"  ❓ Не найдено в БД: {len(not_found_in_db)} треков")
-    print(f"  📊 Всего: {total} треков")
+    if not json_output:
+        print("\n📊 РЕЗУЛЬТАТЫ:")
+        print("-" * 70)
+        print(f"  ✅ Прослушано (подтверждено в БД): {listened_count} треков")
+        print(f"  ❓ Не найдено в БД: {len(not_found_in_db)} треков")
+        print(f"  📊 Всего: {total} треков")
+
+    if dry_run:
+        return {
+            "ok": True,
+            "mode": "dry-run",
+            "playlist_id": playlist_id,
+            "playlist_name": playlist_name,
+            "total_tracks": total,
+            "unique_artists": len(artists),
+            "candidate_listened": listened_count,
+        }
 
     if listened_count == 0:
-        print("\n✅ Нет треков для удаления")
-        return True
+        if not json_output:
+            print("\n✅ Нет треков для удаления")
+        return {
+            "ok": True,
+            "mode": "noop",
+            "playlist_id": playlist_id,
+            "playlist_name": playlist_name,
+            "total_tracks": total,
+            "unique_artists": len(artists),
+            "candidate_listened": 0,
+            "removed_tracks": 0,
+        }
 
     tracks_to_delete = [(idx, tracks[idx], details[idx]) for idx in confirmed_listened]
-    final_tracks = confirm_action(playlist_name, tracks_to_delete, total)
-    if final_tracks is None:
-        print("❌ Операция отменена")
-        return False
-    if not final_tracks:
-        print("✅ Ничего не удаляем")
-        return True
 
-    print("\n💾 Создание резервной копии плейлиста...")
+    if confirm_delete:
+        final_tracks = tracks_to_delete
+    else:
+        if not sys.stdin.isatty():
+            return {
+                "ok": False,
+                "error": "confirmation_required",
+                "playlist_id": playlist_id,
+                "playlist_name": playlist_name,
+                "candidate_listened": listened_count,
+            }
+        final_tracks = confirm_action(playlist_name, tracks_to_delete, total)
+        if final_tracks is None:
+            print("❌ Операция отменена")
+            return {"ok": False, "mode": "cancelled", "playlist_id": playlist_id}
+        if not final_tracks:
+            print("✅ Ничего не удаляем")
+            return {"ok": True, "mode": "noop", "playlist_id": playlist_id, "removed_tracks": 0}
+
+    if not json_output:
+        print("\n💾 Создание резервной копии плейлиста...")
     backup_path = playlist_cache.create_backup(playlist_id, playlist_name, tracks, operation='clean')
-    print(f"   ✅ Бэкап сохранён: {os.path.basename(backup_path)}")
-    print(f"      Треков в бэкапе: {len(tracks)}")
+    if not json_output:
+        print(f"   ✅ Бэкап сохранён: {os.path.basename(backup_path)}")
+        print(f"      Треков в бэкапе: {len(tracks)}")
 
     uris_to_remove = [
         f"spotify:track:{tracks[idx]['track_id']}"
@@ -316,13 +375,15 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
         if tracks[idx].get('track_id')
     ]
     if not uris_to_remove:
-        print("❌ Нет валидных URI для удаления")
-        print(f"💾 Бэкап сохранён: {backup_path} (status: pending)")
-        return False
+        if not json_output:
+            print("❌ Нет валидных URI для удаления")
+            print(f"💾 Бэкап сохранён: {backup_path} (status: pending)")
+        return {"ok": False, "error": "no_valid_uris", "backup_file": backup_path}
 
-    print()
     total_chunks = (len(uris_to_remove) + CHUNK_SIZE - 1) // CHUNK_SIZE
-    pb = ProgressBar(len(uris_to_remove), prefix=f'🗑️  Удаление ({total_chunks} чанков)', suffix='треков')
+    pb = None if json_output else ProgressBar(
+        len(uris_to_remove), prefix=f'🗑️  Удаление ({total_chunks} чанков)', suffix='треков'
+    )
     new_snapshot_id = ''
 
     try:
@@ -332,11 +393,13 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
             reader.api_calls += 1
             if isinstance(resp, dict) and resp.get('snapshot_id'):
                 new_snapshot_id = resp['snapshot_id']
-            pb.update(i + len(chunk))
+            if pb:
+                pb.update(i + len(chunk))
             if i + CHUNK_SIZE < len(uris_to_remove):
                 time.sleep(PAUSE_BETWEEN_CHUNKS)
 
-        pb.finish(f"✅ Удалено {len(uris_to_remove)} треков")
+        if pb:
+            pb.finish(f"✅ Удалено {len(uris_to_remove)} треков")
 
         deleted_indices = {idx for idx, _, _ in final_tracks}
         remaining_tracks = [tracks[i] for i in range(len(tracks)) if i not in deleted_indices]
@@ -358,21 +421,34 @@ def clean_playlist_by_id(reader, playlist_cache, db_cache, playlist_id):
             current_description=current_description,
         )
 
-        print(f"📊 В плейлисте должно быть {len(remaining_tracks)} треков")
-        print("💾 Бэкап помечен как 'success' (удалится при выходе)")
-        return True
+        if not json_output:
+            print(f"📊 В плейлисте должно быть {len(remaining_tracks)} треков")
+            print("💾 Бэкап помечен как 'success' (удалится при выходе)")
+
+        return {
+            "ok": True,
+            "mode": "applied",
+            "playlist_id": playlist_id,
+            "playlist_name": playlist_name,
+            "total_tracks_before": total,
+            "total_tracks_after": len(remaining_tracks),
+            "removed_tracks": len(uris_to_remove),
+            "backup_file": backup_path,
+        }
 
     except KeyboardInterrupt:
-        pb.finish("⚠️ Прервано пользователем")
+        if pb:
+            pb.finish("⚠️ Прервано пользователем")
         print(f"\n💾 БЭКАП СОХРАНЁН: {backup_path}")
         print("   Статус: pending (НЕ удалён).")
         print("   Восстановить можно через меню (пункт 6).")
-        return False
+        return {"ok": False, "error": "interrupted", "backup_file": backup_path}
     except Exception as e:
-        pb.finish("❌ Остановлено")
+        if pb:
+            pb.finish("❌ Остановлено")
         print(f"\n❌ Ошибка при удалении (запись заблокирована, бэкап остаётся pending): {e}")
         print(f"💾 Бэкап: {backup_path}")
-        return False
+        return {"ok": False, "error": str(e), "backup_file": backup_path}
 
 
 def main():

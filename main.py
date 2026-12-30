@@ -384,8 +384,8 @@ def _resolve_playlist_id(reader, identifier: str):
 
 
 def _cli_clean(args) -> int:
-    # По умолчанию dry-run, если не передан --yes
-    dry_run = args.dry_run or not args.yes
+    confirm_delete = bool(args.confirm_delete or args.yes)
+    dry_run = bool(args.dry_run or not confirm_delete)
     try:
         from core.spotify_client import SpotifyPlaylistReader
         from utils.playlist_cache import PlaylistCache
@@ -399,36 +399,26 @@ def _cli_clean(args) -> int:
             print(f"❌ Плейлист не найден: {args.playlist}", file=sys.stderr)
             return 2
 
-        if dry_run:
-            probe = reader._fetch_remote_playlist_probe(playlist_id) or {}
-            tracks = reader.get_playlist_tracks(playlist_id, force_refresh=False, probe=probe) or []
-            artists = cp.get_unique_artists(tracks)
-            db_cache = DBCache()
-            matched = 0
-            if reader.db_connection and artists:
-                if db_cache.refresh_for_artists(reader.db_connection, artists):
-                    res = db_cache.find_tracks_batch_soft(tracks)
-                    matched = sum(
-                        1 for idx in res.get("found", [])
-                        if (res.get("details", {}).get(idx) or {}).get("ids")
-                    )
-            summary = {
-                "mode": "dry-run",
-                "playlist_id": playlist_id,
-                "playlist_name": probe.get("name"),
-                "total_tracks": len(tracks),
-                "unique_artists": len(artists),
-                "candidate_listened": matched,
-            }
-            if args.json:
-                print(json.dumps(summary, ensure_ascii=False))
-            else:
-                print(f"[DRY-RUN] {summary['playlist_name'] or playlist_id}: "
-                      f"кандидатов к удалению {matched} из {len(tracks)}")
-            return 0
+        if not dry_run and not args.confirm_delete and not sys.stdin.isatty():
+            print("❌ В неинтерактивном режиме для удаления нужен --confirm-delete", file=sys.stderr)
+            return 2
 
-        ok = cp.clean_playlist_by_id(reader, PlaylistCache(), DBCache(), playlist_id)
-        return 0 if ok else 1
+        result = cp.clean_playlist_by_id(
+            reader,
+            PlaylistCache(),
+            DBCache(),
+            playlist_id,
+            dry_run=dry_run,
+            confirm_delete=args.confirm_delete,
+            json_output=bool(args.json),
+        )
+        if isinstance(result, dict):
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False))
+            if result.get("error") == "confirmation_required":
+                return 2
+            return 0 if result.get("ok") else 1
+        return 0 if result else 1
     except Exception as e:
         print(f"❌ Ошибка clean: {e}", file=sys.stderr)
         return 1
@@ -482,7 +472,8 @@ def build_cli_parser() -> argparse.ArgumentParser:
     p_clean.add_argument("--playlist", required=True, help="ID, URL или название плейлиста")
     p_clean.add_argument("--dry-run", action="store_true", help="Только оценка без удаления")
     p_clean.add_argument("--yes", action="store_true", help="Подтвердить реальное удаление")
-    p_clean.add_argument("--json", action="store_true", help="Краткий JSON-итог в dry-run")
+    p_clean.add_argument("--confirm-delete", action="store_true", help="Явное неинтерактивное подтверждение удаления")
+    p_clean.add_argument("--json", action="store_true", help="Краткий JSON-итог")
 
     p_clear = sub.add_parser("cache-clear", help="Очистить кэш плейлистов")
     p_clear.add_argument("--yes", action="store_true", help="Подтвердить очистку")
