@@ -2,6 +2,8 @@
 """
 Кэширование данных из БД для быстрого сравнения
 
+v1.3: добавлен единый DSN из env (DATABASE_URL / SUPABASE_DB_URL) и get_connection().
+
 v1.2: добавлен пакетный мягкий поиск find_tracks_batch_soft(tracks)
   как обёртка над is_track_listened_soft_multi (с поддержкой ремастеров
   и fuzzy-совпадений).
@@ -19,8 +21,8 @@ import json
 import re
 import difflib
 import psycopg2
-from datetime import datetime, timedelta
-from typing import List, Dict, Optional, Set, Tuple
+from datetime import datetime
+from typing import List, Dict, Optional, Tuple
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -65,6 +67,15 @@ def _lev_similarity(a: str, b: str) -> float:
     return 1.0 - _levenshtein(a, b) / max_len
 
 
+def resolve_db_dsn() -> Optional[str]:
+    """Возвращает DSN из env (Supabase/DATABASE_URL) или None для legacy DB_*."""
+    for env_name in ('DATABASE_URL', 'SUPABASE_DB_URL'):
+        val = (os.getenv(env_name) or '').strip()
+        if val:
+            return val
+    return None
+
+
 class DBCache:
     def __init__(self, cache_file='cache/db_cache.json', ttl=3600):
         self.cache_file = cache_file
@@ -73,11 +84,24 @@ class DBCache:
 
         self._normalized_tracks: Dict[str, List[Tuple[str, str]]] = {}
 
+        self.db_url = resolve_db_dsn()
         self.db_host = os.getenv('DB_HOST', 'localhost')
         self.db_port = os.getenv('DB_PORT', '5432')
         self.db_name = os.getenv('DB_NAME', 'lastfm')
         self.db_user = os.getenv('DB_USER', 'artemrostokin')
         self.db_password = os.getenv('DB_PASSWORD', '')
+
+    def get_connection(self):
+        """Создаёт подключение к PostgreSQL (Supabase/DATABASE_URL или локальные DB_*)."""
+        if self.db_url:
+            return psycopg2.connect(self.db_url)
+        return psycopg2.connect(
+            host=self.db_host,
+            port=self.db_port,
+            database=self.db_name,
+            user=self.db_user,
+            password=self.db_password,
+        )
 
     # ========== ФАЙЛ КЭША ==========
 
@@ -129,7 +153,7 @@ class DBCache:
             cursor = db_connection.cursor()
 
             query = r"""
-                SELECT 
+                SELECT
                     ARRAY_AGG(DISTINCT id) as ids,
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))) as artist_norm,
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))) as track_norm,
@@ -137,9 +161,9 @@ class DBCache:
                     MAX(track) as original_track,
                     COUNT(*) as play_count,
                     MAX(play_date) as last_played
-                FROM public.scrobbles 
+                FROM public.scrobbles
                 WHERE artist IS NOT NULL AND track IS NOT NULL
-                GROUP BY 
+                GROUP BY
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g'))),
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\w\s]', ' ', 'g'), '\s+', ' ', 'g')))
             """
@@ -205,7 +229,7 @@ class DBCache:
             placeholders = ','.join(['%s'] * len(artists_clean))
 
             query = f"""
-                SELECT 
+                SELECT
                     ARRAY_AGG(DISTINCT id) as ids,
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) as artist_norm,
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) as track_norm,
@@ -213,10 +237,10 @@ class DBCache:
                     MAX(track) as original_track,
                     COUNT(*) as play_count,
                     MAX(play_date) as last_played
-                FROM public.scrobbles 
+                FROM public.scrobbles
                 WHERE artist IS NOT NULL AND track IS NOT NULL
                   AND TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))) IN ({placeholders})
-                GROUP BY 
+                GROUP BY
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(artist, '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g'))),
                     TRIM(LOWER(REGEXP_REPLACE(REGEXP_REPLACE(track,  '[^\\w\\s]', ' ', 'g'), '\\s+', ' ', 'g')))
             """

@@ -36,6 +36,11 @@ def is_playlist_url(text):
     return None
 
 
+def _normalize_search_text(text):
+    cleaned = re.sub(r'\s+', ' ', (text or '').strip().lower())
+    return cleaned
+
+
 def _is_fuzzy_word(word, candidates):
     if word in candidates:
         return True
@@ -48,8 +53,45 @@ def _is_fuzzy_word(word, candidates):
     return False
 
 
+def _best_word_ratio(word, target_words):
+    if word in target_words:
+        return 1.0
+    best = 0.0
+    for cand in target_words:
+        if abs(len(word) - len(cand)) > 2:
+            continue
+        ratio = SequenceMatcher(None, word, cand).ratio()
+        if ratio > best:
+            best = ratio
+    return best
+
+
+def _playlist_relevance_key(playlist, query_norm, query_words):
+    raw_name = playlist.get('name', '') or ''
+    name_norm = _normalize_search_text(raw_name)
+    target_words = set(re.findall(r'\w+', name_norm))
+
+    if name_norm == query_norm:
+        tier = 0
+    elif re.match(rf'^{re.escape(query_norm)}(?:\s|[-–—:/|°]|$)', name_norm):
+        tier = 1
+    elif query_words and all(w in target_words for w in query_words):
+        tier = 2
+    elif query_norm and query_norm in name_norm:
+        tier = 3
+    else:
+        tier = 4
+
+    avg_ratio = (
+        sum(_best_word_ratio(w, target_words) for w in query_words) / len(query_words)
+        if query_words else 0.0
+    )
+    return (tier, -avg_ratio, len(name_norm), name_norm)
+
+
 def _search_playlists(playlists, query):
-    query_words = [w for w in re.findall(r'\w+', query.lower()) if len(w) >= 2]
+    query_norm = _normalize_search_text(query)
+    query_words = [w for w in re.findall(r'\w+', query_norm) if len(w) >= 2]
     if not query_words:
         return []
 
@@ -67,6 +109,8 @@ def _search_playlists(playlists, query):
             break
         if ok:
             found.append(p)
+
+    found.sort(key=lambda p: _playlist_relevance_key(p, query_norm, query_words))
     return found
 
 

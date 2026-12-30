@@ -1,0 +1,119 @@
+name: SPR Remote
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Команда CLI для main.py"
+        required: true
+        default: "status"
+        type: choice
+        options:
+          - status
+          - clean
+          - bands
+          - album-list
+          - discover-agent
+      playlist:
+        description: "ID, URL или имя плейлиста (для clean)"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "Безопасный режим без записи/удаления"
+        required: false
+        default: true
+        type: boolean
+      extra_args:
+        description: "Доп. аргументы для bands / album-list / discover-agent"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: spr-remote
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            cache/
+            !.spotify_cache
+          key: spr-cache-${{ github.run_id }}
+          restore-keys: |
+            spr-cache-
+
+      - name: Materialize Spotify cache
+        env:
+          SPOTIFY_CACHE_JSON: ${{ secrets.SPOTIFY_CACHE_JSON }}
+        run: |
+          if [ -n "$SPOTIFY_CACHE_JSON" ]; then
+            printf '%s' "$SPOTIFY_CACHE_JSON" > .spotify_cache
+            chmod 600 .spotify_cache
+          fi
+
+      - name: Run SPR CLI
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
+          SPOTIFY_CLIENT_SECRET: ${{ secrets.SPOTIFY_CLIENT_SECRET }}
+          SPOTIFY_REDIRECT_URI: ${{ secrets.SPOTIFY_REDIRECT_URI }}
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          CACHE_TTL: "3600"
+          PLAYLISTS_CACHE_TTL: "3600"
+        run: |
+          set -euo pipefail
+          CMD="${{ inputs.command }}"
+          case "$CMD" in
+            status)
+              python3 -B main.py status --json
+              ;;
+            clean)
+              if [ -z "${{ inputs.playlist }}" ]; then
+                echo "Missing required input: playlist" >&2
+                exit 2
+              fi
+              if [ "${{ inputs.dry_run }}" = "true" ]; then
+                python3 -B main.py clean --playlist "${{ inputs.playlist }}" --dry-run --json
+              else
+                echo "Remote destructive clean is disabled until non-interactive --confirm-delete is added" >&2
+                exit 2
+              fi
+              ;;
+            bands|album-list|discover-agent)
+              # shellcheck disable=SC2086
+              python3 -B main.py "$CMD" ${{ inputs.extra_args }}
+              ;;
+            *)
+              echo "Unsupported command: $CMD" >&2
+              exit 2
+              ;;
+          esac
+
+      - name: Save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            cache/
+            !.spotify_cache
+          key: spr-cache-${{ github.run_id }}

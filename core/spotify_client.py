@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 import psycopg2
 
 from utils.playlist_cache import PlaylistCache
+from utils.db_cache import resolve_db_dsn
 
 # 📊 api_counter: дневной счётчик (graceful fallback, если модуль ещё не создан)
 try:
@@ -38,7 +39,8 @@ class SpotifyPlaylistReader:
         self.cache_ttl = int(os.getenv('CACHE_TTL', 3600))  # 1 час по умолчанию
         self.cache_check_cooldown = int(os.getenv('CACHE_CHECK_COOLDOWN', 300))  # 5 мин на сверку
 
-        # Параметры подключения к БД
+        # Параметры подключения к БД (приоритет: DATABASE_URL / SUPABASE_DB_URL -> DB_*)
+        self.db_url = resolve_db_dsn()
         self.db_host = os.getenv('DB_HOST', 'localhost')
         self.db_port = os.getenv('DB_PORT', 5432)
         self.db_name = os.getenv('DB_NAME', 'lastfm')
@@ -107,15 +109,18 @@ class SpotifyPlaylistReader:
         print(message)
 
     def _connect_db(self):
-        """Подключается к PostgreSQL БД"""
+        """Подключается к PostgreSQL БД (Supabase/DATABASE_URL или локальные DB_*)"""
         try:
-            self.db_connection = psycopg2.connect(
-                host=self.db_host,
-                port=self.db_port,
-                database=self.db_name,
-                user=self.db_user,
-                password=self.db_password
-            )
+            if self.db_url:
+                self.db_connection = psycopg2.connect(self.db_url)
+            else:
+                self.db_connection = psycopg2.connect(
+                    host=self.db_host,
+                    port=self.db_port,
+                    database=self.db_name,
+                    user=self.db_user,
+                    password=self.db_password
+                )
             self._log("✅ Подключение к БД")
             return True
         except Exception as e:
