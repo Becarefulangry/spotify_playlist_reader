@@ -37,7 +37,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
 
     steps:
       - name: Checkout
@@ -52,14 +52,15 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Restore cache
+      - name: Cache SPR data
         uses: actions/cache@v4
         with:
           path: |
             cache/
             !.spotify_cache
-          key: spr-cache-${{ github.run_id }}
+          key: spr-cache-${{ github.ref_name }}-${{ github.run_id }}
           restore-keys: |
+            spr-cache-${{ github.ref_name }}-
             spr-cache-
 
       - name: Materialize Spotify cache
@@ -108,12 +109,3 @@ jobs:
               exit 2
               ;;
           esac
-
-      - name: Save cache
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            cache/
-            !.spotify_cache
-          key: spr-cache-${{ github.run_id }}
