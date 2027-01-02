@@ -13,7 +13,7 @@ from typing import Dict, Optional
 
 
 # ========== НАСТРОЙКИ ==========
-MAX_SESSION_API_CALLS = 100
+MAX_SESSION_API_CALLS = 80
 DEFAULT_BATCH_SIZE = 30
 DEFAULT_TRACK_LIMIT = 200
 CHUNK_SIZE = 100

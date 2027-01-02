@@ -32,7 +32,7 @@ from scripts.discover.discover_agent_config import (
     parse_artist_entry,
     parse_artist_selection,
 )
-from scripts.discover_agent_flow import (
+from scripts.discover.discover_agent_flow import (
     export_cached_to_playlists,
     prefetch_missing_artist_names,
     print_agent_preview,
